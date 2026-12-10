@@ -23,6 +23,12 @@ try {
  r=await request("/api/auth/register",{method:"POST",body:user});ok(r.status===201&&!!r.cookie,"Registration creates a session");const session=r.cookie;
  r=await request("/api/auth/register",{method:"POST",body:user});ok(r.status===409,"Duplicate email is rejected");
  r=await request("/api/auth/login",{method:"POST",body:{email:user.email,password:user.password}});ok(r.status===200,"Login works");
+ r=await request("/api/usage",{cookie:session});ok(r.status===200&&r.data.plan==="free"&&r.data.usage.forms===0,"Account usage works on hosted PostgreSQL");
+ for(const path of ["/dashboard","/dashboard/forms","/dashboard/templates","/dashboard/analytics","/dashboard/settings"]){
+   const page=await fetch(base+path,{headers:{Cookie:session},redirect:"manual"});
+   const html=await page.text();
+   ok(page.status===200&&!html.includes("This page is temporarily unavailable")&&!html.includes("Something went wrong"),`Authenticated page renders: ${path}`);
+ }
  r=await request("/api/auth/register",{method:"POST",body:other});ok(r.status===201,"Second user registers");const otherSession=r.cookie;
  r=await request("/api/forms",{method:"POST",cookie:session,body:{title:"Smoke survey",description:"E2E test"}});ok(r.status===201,"Form creation works");const {id,slug}=r.data.form;
  r=await request(`/api/forms/${id}`,{cookie:otherSession});ok(r.status===404,"Other user cannot read form");
@@ -31,6 +37,11 @@ try {
  const settings={submitButtonText:"Send",confirmationMessage:"Thanks!",collectEmail:false,allowMultipleSubmissions:true,closed:false,responseLimit:1};
  const q={type:"short_text",title:"Your name",description:"",required:true,options:[],settings:{},position:0};
  r=await request(`/api/forms/${id}`,{method:"PATCH",cookie:session,body:{title:"Updated smoke survey",description:"Edited",settings,questions:[q]}});ok(r.status===200&&r.data.questions.length===1,"Form builder saves questions");const qid=r.data.questions[0].id;
+ for(const path of [`/dashboard/forms/${id}/builder`,`/dashboard/forms/${id}/preview`,`/dashboard/forms/${id}/responses`,`/dashboard/forms/${id}/analytics`]){
+   const page=await fetch(base+path,{headers:{Cookie:session},redirect:"manual"});
+   const html=await page.text();
+   ok(page.status===200&&!html.includes("This page is temporarily unavailable")&&!html.includes("Something went wrong"),`Form page renders: ${path.split("/").pop()}`);
+ }
  r=await request(`/api/forms/${id}`,{method:"PATCH",cookie:session,body:{status:"published"}});ok(r.status===200&&r.data.form.status==="published","Form publishes");
  r=await request(`/api/public/${slug}/submit`,{method:"POST",body:{answers:[]}});ok(r.status===400,"Required field is enforced");
  r=await request(`/api/public/${slug}/submit`,{method:"POST",body:{answers:[{questionId:qid,value:"Alice"}]}});ok(r.status===201,"Public submission persists");

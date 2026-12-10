@@ -30,18 +30,19 @@ Open http://localhost:3000. Without `DATABASE_URL`, FormBox runs an **embedded P
 ## Neon / production deployment
 
 1. Create a Neon PostgreSQL database and copy its **pooled** connection string (with `sslmode=require`).
-2. Set `DATABASE_URL`, `AUTH_SECRET` (at least 32 random bytes), and `NEXT_PUBLIC_APP_URL` in your Vercel project/environment. Do not expose `DATABASE_URL` or `AUTH_SECRET` to the browser.
-3. Apply migrations from your local machine/CI with `DATABASE_URL="..." npm run db:migrate`. Run migrations **before** deploying new app code. The SQL files are in `drizzle/`.
+2. Set `DATABASE_URL`, optionally `DATABASE_URL_POOLED` for app traffic, `AUTH_SECRET` (at least 32 random bytes), and `NEXT_PUBLIC_APP_URL` in your Vercel project/environment. Do not expose `DATABASE_URL` or `AUTH_SECRET` to the browser.
+3. Apply migrations from your local machine/CI with `DATABASE_URL="..." npm run db:migrate`. Run migrations **before** deploying new app code. The migration command loads `.env.local` automatically when available and uses the direct `DATABASE_URL`. The SQL files are in `drizzle/`.
 4. Deploy the repository to Vercel (Next.js preset, `npm run build`). PostgreSQL TCP through `postgres-js` supports interactive transactions needed for response limits and form saves. Use the Neon pooled endpoint.
 5. Use a single stable `AUTH_SECRET` across all deployment instances. Rotating it invalidates all existing sessions.
 
-GitHub → Vercel: import the repository, set the environment variables above, and deploy. No paid service is required within Neon/Vercel free-tier limits. For local development with hosted Neon, set `DATABASE_URL` in `.env.local`; for the migration command, pass it in the shell environment or run with a loader for `.env.local` (e.g. `node --env-file=.env.local ./node_modules/.bin/tsx src/db/migrate.ts`).
+GitHub → Vercel: import the repository, set the environment variables above, and deploy. No paid service is required within Neon/Vercel free-tier limits. For local development with hosted Neon, set `DATABASE_URL` in `.env.local`; the migration command loads `.env.local` automatically.
 
 ### Environment variables
 
 | Variable | Required in production | Description |
 |---|---|---|
-| `DATABASE_URL` | Yes | Neon pooled PostgreSQL connection string. Omit for local PGlite. |
+| `DATABASE_URL` | Yes | Neon direct PostgreSQL connection string for migrations; used for runtime if pooled URL is absent. Omit for local PGlite. |
+| `DATABASE_URL_POOLED` | Recommended | Neon pooled PostgreSQL connection string for app runtime. |
 | `AUTH_SECRET` | Yes | Long random secret for JWT signing. |
 | `NEXT_PUBLIC_APP_URL` | Recommended | Base URL for deployment; used for reference and future integrations. |
 | `PORT` | No | Server port, default 3000. |
@@ -89,3 +90,9 @@ This branch keeps the original `public/formbox.jpg` brand mark (including the fa
 The original project used Supabase authentication/database, a smaller question-type set, and client-side hooks. This branch is a Next.js/Drizzle/PostgreSQL rewrite with server-side ownership checks, local PGlite support, response snapshots, response limits, analytics, and automated tests. It does **not** migrate existing Supabase accounts/forms/responses. The two systems have different schemas and credential formats; plan an explicit data migration before replacing an existing production deployment.
 
 The privacy/terms pages are transparent release summaries, not legal advice. Review them with your legal counsel and replace the contact email if appropriate before public launch.
+
+## Neon environment provided for this workspace
+
+The local, Git-ignored `.env.local` contains the supplied Neon credentials. Runtime queries prefer `DATABASE_URL_POOLED`; migrations use direct `DATABASE_URL`. FormBox still uses its own bcrypt/JWT authentication because `NEON_AUTH_BASE_URL` was supplied as a placeholder, not a real service URL. Credentials for Storage, AI Gateway and Realtime are present in the local env file but **not called by the app**: there is no file-upload, AI, or live subscription feature in FormBox. `neon.ts` is a CLI service declaration; the example function has not been deployed because Neon CLI authentication is unavailable in this sandbox. Do not treat configured env vars as proof that a service is integrated or deployed.
+
+The provided credentials appeared in a conversation. Rotate the database password, object storage keys, AI token, realtime secret and `AUTH_SECRET` before production deployment, and update your deployment's environment variables.

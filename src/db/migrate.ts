@@ -9,9 +9,12 @@
  */
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { runSql } from "./client";
+import { loadEnvConfig } from "@next/env";
 
 async function main() {
+  loadEnvConfig(process.cwd());
+  // Dynamic import ensures the connection uses environment loaded above.
+  const { runSql } = await import("./client");
   const dir = join(process.cwd(), "drizzle");
   let files: string[] = [];
   try {

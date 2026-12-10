@@ -43,3 +43,18 @@ try {
  r=await request("/api/auth/logout",{method:"POST",cookie:session});ok(r.status===200,"Logout works");
  console.log(`\n${passed} full-stack checks passed.`);
 }catch(e){console.error("Smoke test failed:",e);process.exitCode=1;}
+finally {
+  // Clean up test accounts (and their forms/responses via FK cascades).
+  // This lets the smoke suite run safely against a configured Neon database.
+  try {
+    const nextEnv = await import("@next/env");
+    nextEnv.default.loadEnvConfig(process.cwd());
+    if (process.env.DATABASE_URL) {
+      const { default: postgres } = await import("postgres");
+      const sql = postgres(process.env.DATABASE_URL, { prepare: false });
+      try { await sql`delete from users where email = ${user.email} or email = ${other.email}`; }
+      finally { await sql.end(); }
+      console.log("Smoke test accounts removed.");
+    }
+  } catch (error) { console.error("Smoke-test cleanup failed:", error); process.exitCode=1; }
+}

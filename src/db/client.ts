@@ -14,7 +14,7 @@ type PgliteDb = ReturnType<typeof drizzlePglite<typeof schema>>;
 export type Db = PostgresJsDb | PgliteDb;
 const globalForDb = globalThis as unknown as { __formboxDb?: Db; __formboxPglite?: PGlite };
 function createDb(): Db {
-  const url = process.env.DATABASE_URL;
+  const url = process.env.DATABASE_URL_POOLED || process.env.DATABASE_URL;
   if (url) {
     const client = postgres(url, { prepare: false, max: 5, idle_timeout: 20 });
     return drizzlePostgresJs(client, { schema });

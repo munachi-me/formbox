@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { db } from "@/db/client";
 import { forms, questions, responses, answers } from "@/db/schema";
 import { submitResponseSchema } from "@/lib/validation";
+import { lockedUsage, limitError } from "@/lib/usage";
 import { platformValue } from "@/lib/platform";
 import { validateAnswer } from "@/lib/answers";
 import { fail, errorResponse, sameOrigin } from "@/lib/api";
@@ -34,8 +35,11 @@ export async function POST(req:Request, {params}:{params:Promise<{slug:string}>}
     // Transaction protects response limits against concurrent submissions on
     // single-node PostgreSQL; serialized via form row lock on hosted PG.
     const result=await db.transaction(async tx=>{
+      const usage=await lockedUsage(tx,form.ownerId);
       const [locked]=await tx.select().from(forms).where(eq(forms.id,form.id)).for("update");
       if(!locked || locked.status!=="published" || locked.settings.closed) return {error:"Form is no longer available",code:403};
+      if(usage.monthly>=usage.limits.monthlyResponses)return {error:limitError("Monthly responses",usage.monthly,usage.limits.monthlyResponses),code:403};
+      if(usage.total>=usage.limits.storedResponses)return {error:limitError("Stored responses",usage.total,usage.limits.storedResponses),code:403};
       if(locked.settings.responseLimit){
         const [total]=await tx.select({n:count()}).from(responses).where(eq(responses.formId,form.id));
         if(Number(total?.n??0)>=locked.settings.responseLimit) return {error:"This form has reached its response limit",code:403};

@@ -3,6 +3,7 @@ import { eq, asc } from "drizzle-orm";
 import { db } from "@/db/client";
 import { forms, questions, responses, answers } from "@/db/schema";
 import { ownedForm, fail, errorResponse, safeId, sameOrigin } from "@/lib/api";
+import { lockedUsage, limitError } from "@/lib/usage";
 import { audit } from "@/lib/audit";
 import { removeCover } from "@/lib/storage";
 import { builderSaveSchema, updateFormSchema } from "@/lib/validation";
@@ -29,7 +30,9 @@ export async function PATCH(req:Request, ctx:{params:Promise<{id:string}>}) {
       const sentIds=new Set(data.questions.map(q=>q.id).filter(Boolean));
       // Prevent client-injected IDs from referring to questions on another form.
       for(const q of data.questions) if(q.id && !existingIds.has(q.id)) return fail("Invalid question ID");
-      await db.transaction(async tx => {
+      const result=await db.transaction(async tx => {
+        const usage=await lockedUsage(tx,form.ownerId);
+        if(data.questions.length>usage.limits.questions)return {error:limitError("Questions",data.questions.length,usage.limits.questions)};
         await tx.update(forms).set({title:data.title,description:data.description,settings:data.settings,updatedAt:new Date()}).where(eq(forms.id,id));
         for(const q of current) if(!sentIds.has(q.id)) await tx.delete(questions).where(eq(questions.id,q.id));
         for(const q of data.questions) {
@@ -37,14 +40,21 @@ export async function PATCH(req:Request, ctx:{params:Promise<{id:string}>}) {
           if(q.id) await tx.update(questions).set(values).where(eq(questions.id,q.id));
           else await tx.insert(questions).values({...values,formId:id});
         }
+        return {ok:true};
       });
+      if("error" in result)return fail(result.error!,403);
     } else {
       const data=updateFormSchema.parse(body);
       if(data.status === "published") {
         const qs=await db.select().from(questions).where(eq(questions.formId,id));
         if(!qs.length) return fail("Add at least one question before publishing");
       }
-      await db.update(forms).set({...data,updatedAt:new Date(),...(data.status==="published"?{publishedAt:form.publishedAt??new Date()}: {})}).where(eq(forms.id,id));
+      const result=await db.transaction(async tx=>{
+        const usage=await lockedUsage(tx,form.ownerId);
+        if(data.status==="published" && form.status!=="published" && usage.published>=usage.limits.publishedForms)return {error:limitError("Published forms",usage.published,usage.limits.publishedForms)};
+        await tx.update(forms).set({...data,updatedAt:new Date(),...(data.status==="published"?{publishedAt:form.publishedAt??new Date()}: {})}).where(eq(forms.id,id));
+        return {ok:true};
+      });if("error" in result)return fail(result.error!,403);
     }
     if(body.status && body.status!==form.status)await audit(`form.${body.status}`,"member",form.ownerId,"form",id);
     const [updated]=await db.select().from(forms).where(eq(forms.id,id));

@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:smoke": "node scripts/smoke.mjs",
-    "test:admin": "node scripts/admin-smoke.mjs"
+    "test:admin": "node scripts/admin-smoke.mjs",
+    "test:plans": "node scripts/plans-smoke.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1188.0",

@@ -2,10 +2,12 @@ import { eq, asc } from "drizzle-orm";
 import { db } from "@/db/client";
 import { responses, answers, questions } from "@/db/schema";
 import { ownedForm, fail, errorResponse, safeId } from "@/lib/api";
+import { usageFor } from "@/lib/usage";
 import { csvEscape, displayAnswer } from "@/lib/answers";
 export async function GET(_req:Request,{params}:{params:Promise<{id:string}>}) {
   const {id}=await params; if(!safeId(id)) return fail("Not found",404);
   try {const form=await ownedForm(id); if(!form) return fail("Not found",404);
+    if(!(await usageFor(form.ownerId)).features.csvExport)return fail("CSV export is unavailable on your plan",403);
     const rs=await db.select().from(responses).where(eq(responses.formId,id)).orderBy(asc(responses.submittedAt));
     const qs=await db.select().from(questions).where(eq(questions.formId,id)).orderBy(asc(questions.position));
     const as=await db.select().from(answers);

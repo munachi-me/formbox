@@ -3,6 +3,7 @@ import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import postgres from "postgres";
 import { PGlite } from "@electric-sql/pglite";
 import * as schema from "./schema";
+import { getEnv } from "@/lib/env";
 
 /**
  * Neon / PostgreSQL in production; embedded PGlite in single-process local dev.
@@ -14,7 +15,7 @@ type PgliteDb = ReturnType<typeof drizzlePglite<typeof schema>>;
 export type Db = PostgresJsDb | PgliteDb;
 const globalForDb = globalThis as unknown as { __formboxDb?: Db; __formboxPglite?: PGlite };
 function createDb(): Db {
-  const url = process.env.DATABASE_URL_POOLED || process.env.DATABASE_URL;
+  const url = getEnv().DATABASE_URL_POOLED || getEnv().DATABASE_URL;
   if (url) {
     const client = postgres(url, { prepare: false, max: 5, idle_timeout: 20 });
     return drizzlePostgresJs(client, { schema });
@@ -26,7 +27,7 @@ function createDb(): Db {
 export const db: Db = globalForDb.__formboxDb ?? createDb();
 globalForDb.__formboxDb = db;
 export async function runSql(sqlText: string): Promise<void> {
-  const url = process.env.DATABASE_URL;
+  const url = getEnv().DATABASE_URL;
   if (url) {
     const client = postgres(url, { prepare: false });
     try { await client.unsafe(sqlText); } finally { await client.end(); }

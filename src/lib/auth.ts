@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { eq } from "drizzle-orm";
 import { db } from "@/db/client";
 import { users, type User } from "@/db/schema";
+import { getEnv } from "./env";
 
 export const SESSION_COOKIE = "formbox_session";
 const SESSION_MAX_AGE_SECONDS = 60 * 60 * 24 * 7; // 7 days
@@ -13,7 +14,7 @@ function secretKey(): Uint8Array {
     throw new Error("AUTH_SECRET must be configured in production");
   }
   const secret =
-    process.env.AUTH_SECRET ??
+    getEnv().AUTH_SECRET ??
     "dev-only-insecure-secret-change-in-production-32chars";
   return new TextEncoder().encode(secret);
 }

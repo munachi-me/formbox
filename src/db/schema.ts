@@ -61,6 +61,8 @@ export const forms = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     title: text("title").notNull(),
     description: text("description").notNull().default(""),
+    coverKey: text("cover_key"),
+    coverMime: text("cover_mime"),
     slug: text("slug").notNull().unique(),
     status: text("status", { enum: formStatusEnum })
       .notNull()

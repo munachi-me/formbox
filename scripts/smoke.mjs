@@ -19,6 +19,7 @@ const other={name:"Other Tester",email:`smoke-other-${unique}@example.com`,passw
 try {
  let r=await request("/dashboard");ok(r.status===307,"Unauthorized dashboard access redirects");
  r=await request("/api/forms");ok(r.status===401,"Private forms endpoint rejects visitors");
+ r=await request("/api/ai/form",{method:"POST",body:{prompt:"Create a contact form with name and email"}});ok(r.status===401,"AI endpoint rejects visitors");
  r=await request("/api/auth/register",{method:"POST",body:user});ok(r.status===201&&!!r.cookie,"Registration creates a session");const session=r.cookie;
  r=await request("/api/auth/register",{method:"POST",body:user});ok(r.status===409,"Duplicate email is rejected");
  r=await request("/api/auth/login",{method:"POST",body:{email:user.email,password:user.password}});ok(r.status===200,"Login works");
@@ -34,10 +35,14 @@ try {
  r=await request(`/api/public/${slug}/submit`,{method:"POST",body:{answers:[]}});ok(r.status===400,"Required field is enforced");
  r=await request(`/api/public/${slug}/submit`,{method:"POST",body:{answers:[{questionId:qid,value:"Alice"}]}});ok(r.status===201,"Public submission persists");
  r=await request(`/api/public/${slug}/submit`,{method:"POST",body:{answers:[{questionId:qid,value:"Bob"}]}});ok(r.status===403,"Response limit is enforced");
- r=await request(`/api/forms/${id}/responses`,{cookie:session});ok(r.status===200&&r.data.total===1&&r.data.responses[0].answers[0].answerValue==="Alice","Owner reads persisted answers");
+ r=await request(`/api/forms/${id}/responses`,{cookie:session});ok(r.status===200&&r.data.total===1&&r.data.responses[0].answers[0].answerValue==="Alice","Owner reads persisted answers");const responseId=r.data.responses[0].id;
  r=await request(`/api/forms/${id}/analytics`,{cookie:session});ok(r.status===200&&r.data.total===1,"Analytics use actual submissions");
  r=await request(`/api/forms/${id}/duplicate`,{method:"POST",cookie:session});ok(r.status===201&&r.data.form.status==="draft","Duplication creates a draft");const duplicateId=r.data.form.id;
  r=await request(`/api/forms/${id}`,{method:"PATCH",cookie:session,body:{status:"draft"}});ok(r.status===200&&r.data.form.status==="draft","Form unpublishes");
+ r=await request(`/api/forms/${id}`,{method:"PATCH",cookie:session,body:{status:"archived"}});ok(r.status===200&&r.data.form.status==="archived","Form archives");
+ r=await request(`/api/forms/${id}`,{method:"PATCH",cookie:session,body:{status:"draft"}});ok(r.status===200&&r.data.form.status==="draft","Archived form restores to draft");
+ r=await request(`/api/forms/${id}/responses/${responseId}`,{method:"DELETE",cookie:otherSession});ok(r.status===404,"Other user cannot delete responses");
+ r=await request(`/api/forms/${id}/responses/${responseId}`,{method:"DELETE",cookie:session});ok(r.status===200,"Owner deletes individual response");
  r=await request(`/api/forms/${id}`,{method:"DELETE",cookie:session});ok(r.status===200,"Form deletes with responses");
  r=await request(`/api/forms/${duplicateId}`,{method:"DELETE",cookie:session});ok(r.status===200,"Duplicate deletes");
  r=await request("/api/auth/logout",{method:"POST",cookie:session});ok(r.status===200,"Logout works");

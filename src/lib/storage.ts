@@ -1,0 +1,28 @@
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
+import { randomUUID } from "node:crypto";
+import { getEnv } from "./env";
+
+export const MAX_COVER_SIZE = 4 * 1024 * 1024;
+export const COVER_TYPES: Record<string,string> = {"image/jpeg":"jpg","image/png":"png","image/webp":"webp"};
+let instance: S3Client | undefined;
+function config() {
+  const e = getEnv();
+  if (!e.AWS_ENDPOINT_URL_S3 || !e.AWS_ACCESS_KEY_ID || !e.AWS_SECRET_ACCESS_KEY || !e.AWS_REGION || !e.S3_BUCKET) throw new Error("Object storage is not configured");
+  return e;
+}
+function client() {
+  const e = config();
+  return instance ??= new S3Client({region:e.AWS_REGION, endpoint:e.AWS_ENDPOINT_URL_S3, forcePathStyle:true, credentials:{accessKeyId:e.AWS_ACCESS_KEY_ID!,secretAccessKey:e.AWS_SECRET_ACCESS_KEY!}});
+}
+export async function storageHealth(){const e=config();await client().send(new HeadBucketCommand({Bucket:e.S3_BUCKET}));return true;}
+export async function saveCover(ownerId:string,formId:string,bytes:Uint8Array,mime:string){
+  if(!COVER_TYPES[mime] || bytes.length>MAX_COVER_SIZE || !bytes.length) throw new Error("Unsupported image or size");
+  // Validate file signature, not only the client-provided MIME type.
+  const valid = mime==="image/png" ? bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71 : mime==="image/jpeg" ? bytes[0]===255&&bytes[1]===216&&bytes[2]===255 : bytes[0]===82&&bytes[1]===73&&bytes[2]===70&&bytes[3]===70&&bytes[8]===87&&bytes[9]===69&&bytes[10]===66&&bytes[11]===80;
+  if(!valid) throw new Error("Invalid image contents");
+  const key=`covers/${ownerId}/${formId}/${randomUUID()}.${COVER_TYPES[mime]}`;
+  const e=config();await client().send(new PutObjectCommand({Bucket:e.S3_BUCKET,Key:key,Body:bytes,ContentType:mime,CacheControl:"private, max-age=300"}));
+  return key;
+}
+export async function readCover(key:string){const e=config();return client().send(new GetObjectCommand({Bucket:e.S3_BUCKET,Key:key}));}
+export async function removeCover(key:string){const e=config();await client().send(new DeleteObjectCommand({Bucket:e.S3_BUCKET,Key:key}));}

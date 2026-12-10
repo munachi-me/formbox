@@ -3,6 +3,7 @@ import { eq, asc } from "drizzle-orm";
 import { db } from "@/db/client";
 import { forms, questions, responses, answers } from "@/db/schema";
 import { ownedForm, fail, errorResponse, safeId, sameOrigin } from "@/lib/api";
+import { removeCover } from "@/lib/storage";
 import { builderSaveSchema, updateFormSchema } from "@/lib/validation";
 const getId = async (ctx: {params:Promise<{id:string}>}) => (await ctx.params).id;
 export async function GET(_req:Request, ctx:{params:Promise<{id:string}>}) {
@@ -53,6 +54,6 @@ export async function DELETE(req:Request, ctx:{params:Promise<{id:string}>}) {
   if(!sameOrigin(req)) return fail("Invalid origin",403);
   const id=await getId(ctx); if(!safeId(id)) return fail("Not found",404);
   try { const form=await ownedForm(id); if(!form) return fail("Not found",404);
-    await db.delete(forms).where(eq(forms.id,id)); return NextResponse.json({ok:true});
+    await db.delete(forms).where(eq(forms.id,id)); if(form.coverKey) await removeCover(form.coverKey).catch(()=>{}); return NextResponse.json({ok:true});
   } catch(e){ return errorResponse(e); }
 }

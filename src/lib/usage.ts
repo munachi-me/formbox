@@ -10,7 +10,7 @@ export async function usageFor(userId:string){
  const [plan]=await db.select().from(plans).where(eq(plans.id,user.planId)).limit(1);
  if(!plan) throw new Error("Account plan not configured");
  const [f]=await db.select({total:sql<number>`count(*)::int`,published:sql<number>`count(*) filter (where ${forms.status}='published')::int`,storage:sql<number>`coalesce(sum(${forms.coverSize}),0)::bigint`}).from(forms).where(eq(forms.ownerId,userId));
- const [r]=await db.select({total:sql<number>`count(*)::int`,monthly:sql<number>`count(*) filter (where ${responses.submittedAt} >= ${monthStart()} and ${responses.submittedAt} < ${nextMonth()})::int`}).from(responses).innerJoin(forms,eq(forms.id,responses.formId)).where(eq(forms.ownerId,userId));
+ const [r]=await db.select({total:sql<number>`count(*)::int`,monthly:sql<number>`count(*) filter (where ${responses.submittedAt} >= ${monthStart().toISOString()}::timestamptz and ${responses.submittedAt} < ${nextMonth().toISOString()}::timestamptz)::int`}).from(responses).innerJoin(forms,eq(forms.id,responses.formId)).where(eq(forms.ownerId,userId));
  return {plan:user.planId,limits:plan.limits,features:plan.features,usage:{forms:f.total,publishedForms:f.published,monthlyResponses:r.monthly,storedResponses:r.total,storageBytes:Number(f.storage)}};
 }
 // These queries run *inside* the owner's transaction after SELECT users FOR UPDATE.
@@ -21,7 +21,7 @@ export async function lockedUsage(tx:Parameters<Parameters<typeof db.transaction
  const [plan]=await tx.select({limits:plans.limits}).from(plans).where(eq(plans.id,account.planId));
  if(!plan) throw new Error("Account plan not configured");
  const [f]=await tx.select({total:sql<number>`count(*)::int`,published:sql<number>`count(*) filter (where ${forms.status} = 'published')::int`}).from(forms).where(eq(forms.ownerId,ownerId));
- const [r]=await tx.select({total:sql<number>`count(*)::int`,monthly:sql<number>`count(*) filter (where ${responses.submittedAt} >= ${monthStart()} and ${responses.submittedAt} < ${nextMonth()})::int`}).from(responses).innerJoin(forms,eq(forms.id,responses.formId)).where(eq(forms.ownerId,ownerId));
+ const [r]=await tx.select({total:sql<number>`count(*)::int`,monthly:sql<number>`count(*) filter (where ${responses.submittedAt} >= ${monthStart().toISOString()}::timestamptz and ${responses.submittedAt} < ${nextMonth().toISOString()}::timestamptz)::int`}).from(responses).innerJoin(forms,eq(forms.id,responses.formId)).where(eq(forms.ownerId,ownerId));
  return {limits:plan.limits,forms:f.total,published:f.published,monthly:r.monthly,total:r.total};
 }
 export function limitError(label:string,current:number,limit:number){return `${label} limit reached (${current}/${limit}). See /pricing for available plans; subscriptions are coming soon.`;}

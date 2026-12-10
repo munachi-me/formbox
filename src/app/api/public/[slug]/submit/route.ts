@@ -4,12 +4,14 @@ import { createHash } from "node:crypto";
 import { db } from "@/db/client";
 import { forms, questions, responses, answers } from "@/db/schema";
 import { submitResponseSchema } from "@/lib/validation";
+import { platformValue } from "@/lib/platform";
 import { validateAnswer } from "@/lib/answers";
 import { fail, errorResponse, sameOrigin } from "@/lib/api";
 export async function POST(req:Request, {params}:{params:Promise<{slug:string}>}) {
   if(!sameOrigin(req)) return fail("Invalid origin",403);
   try {
     const {slug}=await params;
+    if(await platformValue("maintenance_mode",false))return fail("FormBox is temporarily unavailable",503);
     const [form]=await db.select().from(forms).where(eq(forms.slug,slug)).limit(1);
     if(!form || form.status!=="published") return fail("Form not found",404);
     if(form.settings.closed) return fail("This form is closed",403);
@@ -44,6 +46,7 @@ export async function POST(req:Request, {params}:{params:Promise<{slug:string}>}
       }
       const [response]=await tx.insert(responses).values({formId:form.id,respondentEmail:data.respondentEmail||null,ipHash}).returning();
       if(qs.length) await tx.insert(answers).values(qs.map(q=>({responseId:response.id,questionId:q.id,questionSnapshot:{title:q.title,type:q.type,required:q.required},answerValue:answerMap.get(q.id)??null})));
+      await tx.insert((await import("@/db/schema")).auditEvents).values({eventType:"response.submitted",actorType:"respondent",targetType:"response",targetId:response.id,metadata:{formId:form.id}});
       return {ok:true};
     });
     if("error" in result) return fail(result.error!,result.code);

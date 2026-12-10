@@ -108,3 +108,23 @@ The provided credentials appeared in a conversation. Rotate the database passwor
 - Management UI now has compact forms and responses tables, multi-select/bulk form actions, bulk response deletion, real dashboard KPIs and response trends, and a more restrained neutral design. The builder has an AI entry point and cover-image control.
 
 **Operational limitation:** Replace/rotate the supplied database, AI Gateway, and Storage credentials in a secure secret store, re-run `npm run db:migrate` against Neon, then repeat the smoke suite. Do not commit credentials or paste replacements into chat. The app does not support file-upload questions yet; cover images are the only storage-backed user uploads.
+
+## Administrator control center
+
+Set `ADMIN_USERNAME` (3+ characters), `ADMIN_PASSWORD` (12+ characters), and `ADMIN_SESSION_SECRET` (32+ characters) as **server-only secrets** to enable `/admin/login`. They are independent from member registration and are never stored in the database. Leave any of them unset to disable admin login. Admin sessions use a separately signed, eight-hour, HttpOnly, SameSite=Strict cookie; HTTPS deployments use Secure. Failed admin logins are recorded with a keyed IP hash in PostgreSQL and limited to five per 15 minutes. Place the app behind a trusted reverse proxy/WAF; do not trust client-supplied forwarded IP headers at an untrusted edge.
+
+The separate `/admin` layout and all `/api/admin/*` operations validate the admin session on the server. Members cannot use admin API operations. Admin pages cover overview, members and details, forms and details, responses and details, managed templates, tracked cover storage, activity, settings, and integration diagnostics. Account suspension invalidates member sessions and blocks login; reactivation restores access. Admin templates live in PostgreSQL and published ones appear alongside the built-in code-managed templates for members.
+
+`0004_admin.sql` adds account suspension, tracked cover size, auditable events, distributed login attempt records, managed templates and platform settings. Run `npm run db:migrate` against the production **direct** `DATABASE_URL` before deploying the new code. Audits cover member registration and updates, form creation/publication/deletion, public responses, template changes, administrative moderation and settings changes. Logs omit passwords and tokens.
+
+The admin settings with implemented effects are registration availability (blocks registration), maintenance mode (blocks public submissions), and maximum cover size (checked on upload). Storage shows database-tracked cover objects and, when S3 connectivity works, a bounded read-only orphan count. Admin cover deletion requires the storage service to be operational. The integration page uses safe read-only probes and never returns secrets.
+
+### QA-only embedded database
+
+For local QA when the supplied Neon password is invalid, `FORMBOX_LOCAL_TEST=1` explicitly permits PGlite with `next start` **only outside Vercel**. This is not a serverless production configuration and should never be set in a deployment. Normally a production start without `DATABASE_URL` fails closed. The QA preview intentionally does not set permanent admin credentials; configure them securely to use the admin interface.
+
+Run `npm run test:admin` with a running server configured with matching `ADMIN_USERNAME` and `ADMIN_PASSWORD`. The suite covers admin login, member suspension/reactivation, global form moderation, template CRUD, response deletion, maintenance/registration controls, and member/admin authorization. It creates and removes a temporary member; it restores platform settings after the test.
+
+### Current admin limitations
+
+Admin form editing covers title, description and status, not the full question builder. Built-in templates are code-managed and not editable through admin; custom managed templates use a validated JSON question editor. Admin storage cannot remove untracked orphan objects yet and cannot view files while the supplied S3 credential is rejected. Registration/form/response trend comparisons beyond the response chart are not implemented. The supplied Neon database password still rejects authentication, so `0004_admin.sql` is applied to local PGlite only until valid Neon credentials are configured. Do not treat local smoke tests as proof of remote database readiness.

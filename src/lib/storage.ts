@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadBucketCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, GetObjectCommand, DeleteObjectCommand, HeadBucketCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { randomUUID } from "node:crypto";
 import { getEnv } from "./env";
 
@@ -26,3 +26,6 @@ export async function saveCover(ownerId:string,formId:string,bytes:Uint8Array,mi
 }
 export async function readCover(key:string){const e=config();return client().send(new GetObjectCommand({Bucket:e.S3_BUCKET,Key:key}));}
 export async function removeCover(key:string){const e=config();await client().send(new DeleteObjectCommand({Bucket:e.S3_BUCKET,Key:key}));}
+
+/** Read-only listing for administrator orphan detection. Paginated at service API. */
+export async function listCoverObjects(limit=1000){const e=config();const objects:{key:string;size:number}[]=[];let token:string|undefined;do{const page=await client().send(new ListObjectsV2Command({Bucket:e.S3_BUCKET,Prefix:"covers/",MaxKeys:Math.min(1000,limit-objects.length),ContinuationToken:token}));for(const item of page.Contents??[])if(item.Key)objects.push({key:item.Key,size:item.Size??0});token=page.NextContinuationToken}while(token&&objects.length<limit);return objects}

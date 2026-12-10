@@ -29,6 +29,7 @@ export const users = pgTable("users", {
   updatedAt: timestamp("updated_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
+  suspendedAt: timestamp("suspended_at", {withTimezone:true}),
 });
 
 export const formStatusEnum = ["draft", "published", "archived"] as const;
@@ -63,6 +64,7 @@ export const forms = pgTable(
     description: text("description").notNull().default(""),
     coverKey: text("cover_key"),
     coverMime: text("cover_mime"),
+    coverSize: integer("cover_size"),
     slug: text("slug").notNull().unique(),
     status: text("status", { enum: formStatusEnum })
       .notNull()
@@ -197,3 +199,16 @@ export type Response = typeof responses.$inferSelect;
 export type NewResponse = typeof responses.$inferInsert;
 export type Answer = typeof answers.$inferSelect;
 export type NewAnswer = typeof answers.$inferInsert;
+
+export const auditEvents=pgTable("audit_events",{
+ id:uuid("id").primaryKey().defaultRandom(),eventType:text("event_type").notNull(),actorType:text("actor_type").notNull(),actorId:text("actor_id"),targetType:text("target_type").notNull(),targetId:text("target_id"),result:text("result").notNull().default("success"),metadata:jsonb("metadata").$type<Record<string,string|number|boolean>>().notNull().default({}),createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("audit_events_created_idx").on(t.createdAt),index("audit_events_target_idx").on(t.targetType,t.targetId)]);
+export const adminLoginAttempts=pgTable("admin_login_attempts",{
+ id:uuid("id").primaryKey().defaultRandom(),ipHash:text("ip_hash").notNull(),succeeded:boolean("succeeded").notNull().default(false),createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("admin_attempt_ip_time_idx").on(t.ipHash,t.createdAt)]);
+export const managedTemplates=pgTable("managed_templates",{
+ id:uuid("id").primaryKey().defaultRandom(),title:text("title").notNull(),description:text("description").notNull().default(""),category:text("category").notNull().default("General"),status:text("status",{enum:formStatusEnum}).notNull().default("draft"),questions:jsonb("questions").$type<{type:QuestionType;title:string;description:string;required:boolean;options:string[];settings:QuestionSettings}[]>().notNull().default([]),coverKey:text("cover_key"),createdAt:timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+},t=>[index("managed_templates_status_idx").on(t.status)]);
+export const platformSettings=pgTable("platform_settings",{
+ key:text("key").primaryKey(),value:jsonb("value").$type<string|number|boolean>().notNull(),updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow(),
+});

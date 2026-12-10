@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   try {
     const data = loginSchema.parse(await req.json());
     const [user] = await db.select().from(users).where(eq(users.email, data.email.toLowerCase())).limit(1);
-    if (!user || !(await verifyPassword(data.password, user.passwordHash))) return fail("Invalid email or password",401);
+    if (!user || user.suspendedAt || !(await verifyPassword(data.password, user.passwordHash))) return fail("Invalid email or password",401);
     await createSession(user.id);
     return NextResponse.json({ user: { id: user.id, name: user.name, email: user.email } });
   } catch(e) { return errorResponse(e); }

@@ -2,8 +2,12 @@ import { z } from "zod";
 
 /** Server-only configuration. Never import this module into client components. */
 const optionalUrl = z.union([z.literal(""), z.string().url()]).optional();
+const optionalAdmin=(min:number)=>z.preprocess(v=>v===""?undefined:v,z.string().min(min).optional());
 const schema = z.object({
   AUTH_SECRET: z.string().min(32).optional(),
+  ADMIN_USERNAME: optionalAdmin(3),
+  ADMIN_PASSWORD: optionalAdmin(12),
+  ADMIN_SESSION_SECRET: optionalAdmin(32),
   NEXT_PUBLIC_APP_URL: optionalUrl,
   PORT: z.coerce.number().int().min(1).max(65535).optional(),
   DATABASE_URL: optionalUrl,
@@ -29,7 +33,7 @@ export function getEnv() {
   const env = result.data;
   if (process.env.NODE_ENV === "production") {
     if (!env.AUTH_SECRET) throw new Error("AUTH_SECRET must be at least 32 characters in production.");
-    if (!env.DATABASE_URL && !env.DATABASE_URL_POOLED) throw new Error("DATABASE_URL is required in production.");
+    if (!env.DATABASE_URL && !env.DATABASE_URL_POOLED && !(process.env.FORMBOX_LOCAL_TEST === "1" && !process.env.VERCEL)) throw new Error("DATABASE_URL is required in production.");
   }
   return env;
 }

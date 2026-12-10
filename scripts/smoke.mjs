@@ -1,0 +1,45 @@
+/**
+ * Full-stack smoke test against a running FormBox server.
+ * Usage: npm run db:migrate && npm run dev (in another terminal)
+ *        npm run test:smoke
+ * Creates temporary test accounts and forms, then deletes their forms.
+ */
+import assert from "node:assert/strict";
+const base=process.env.SMOKE_URL??"http://localhost:3000";
+const unique=Date.now();
+let passed=0;
+const ok=(condition,message)=>{assert.ok(condition,message);console.log(`✓ ${message}`);passed++;};
+async function request(path,{method="GET",body,cookie}={}){
+ const res=await fetch(base+path,{method,headers:{...(body?{"Content-Type":"application/json"}:{}),...(cookie?{Cookie:cookie}:{})},body:body?JSON.stringify(body):undefined,redirect:"manual"});
+ let data;try{data=await res.json()}catch{data=null}
+ return {status:res.status,data,cookie:res.headers.get("set-cookie")?.split(";")[0]};
+}
+const user={name:"Smoke Tester",email:`smoke-${unique}@example.com`,password:"SecurePassword123"};
+const other={name:"Other Tester",email:`smoke-other-${unique}@example.com`,password:"SecurePassword123"};
+try {
+ let r=await request("/dashboard");ok(r.status===307,"Unauthorized dashboard access redirects");
+ r=await request("/api/forms");ok(r.status===401,"Private forms endpoint rejects visitors");
+ r=await request("/api/auth/register",{method:"POST",body:user});ok(r.status===201&&!!r.cookie,"Registration creates a session");const session=r.cookie;
+ r=await request("/api/auth/register",{method:"POST",body:user});ok(r.status===409,"Duplicate email is rejected");
+ r=await request("/api/auth/login",{method:"POST",body:{email:user.email,password:user.password}});ok(r.status===200,"Login works");
+ r=await request("/api/auth/register",{method:"POST",body:other});ok(r.status===201,"Second user registers");const otherSession=r.cookie;
+ r=await request("/api/forms",{method:"POST",cookie:session,body:{title:"Smoke survey",description:"E2E test"}});ok(r.status===201,"Form creation works");const {id,slug}=r.data.form;
+ r=await request(`/api/forms/${id}`,{cookie:otherSession});ok(r.status===404,"Other user cannot read form");
+ r=await request(`/api/forms/${id}`,{method:"PATCH",cookie:otherSession,body:{title:"Hacked"}});ok(r.status===404,"Other user cannot edit form");
+ r=await request(`/api/forms/${id}/responses`,{cookie:otherSession});ok(r.status===404,"Other user cannot read responses");
+ const settings={submitButtonText:"Send",confirmationMessage:"Thanks!",collectEmail:false,allowMultipleSubmissions:true,closed:false,responseLimit:1};
+ const q={type:"short_text",title:"Your name",description:"",required:true,options:[],settings:{},position:0};
+ r=await request(`/api/forms/${id}`,{method:"PATCH",cookie:session,body:{title:"Updated smoke survey",description:"Edited",settings,questions:[q]}});ok(r.status===200&&r.data.questions.length===1,"Form builder saves questions");const qid=r.data.questions[0].id;
+ r=await request(`/api/forms/${id}`,{method:"PATCH",cookie:session,body:{status:"published"}});ok(r.status===200&&r.data.form.status==="published","Form publishes");
+ r=await request(`/api/public/${slug}/submit`,{method:"POST",body:{answers:[]}});ok(r.status===400,"Required field is enforced");
+ r=await request(`/api/public/${slug}/submit`,{method:"POST",body:{answers:[{questionId:qid,value:"Alice"}]}});ok(r.status===201,"Public submission persists");
+ r=await request(`/api/public/${slug}/submit`,{method:"POST",body:{answers:[{questionId:qid,value:"Bob"}]}});ok(r.status===403,"Response limit is enforced");
+ r=await request(`/api/forms/${id}/responses`,{cookie:session});ok(r.status===200&&r.data.total===1&&r.data.responses[0].answers[0].answerValue==="Alice","Owner reads persisted answers");
+ r=await request(`/api/forms/${id}/analytics`,{cookie:session});ok(r.status===200&&r.data.total===1,"Analytics use actual submissions");
+ r=await request(`/api/forms/${id}/duplicate`,{method:"POST",cookie:session});ok(r.status===201&&r.data.form.status==="draft","Duplication creates a draft");const duplicateId=r.data.form.id;
+ r=await request(`/api/forms/${id}`,{method:"PATCH",cookie:session,body:{status:"draft"}});ok(r.status===200&&r.data.form.status==="draft","Form unpublishes");
+ r=await request(`/api/forms/${id}`,{method:"DELETE",cookie:session});ok(r.status===200,"Form deletes with responses");
+ r=await request(`/api/forms/${duplicateId}`,{method:"DELETE",cookie:session});ok(r.status===200,"Duplicate deletes");
+ r=await request("/api/auth/logout",{method:"POST",cookie:session});ok(r.status===200,"Logout works");
+ console.log(`\n${passed} full-stack checks passed.`);
+}catch(e){console.error("Smoke test failed:",e);process.exitCode=1;}

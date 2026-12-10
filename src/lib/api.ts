@@ -1,0 +1,25 @@
+import { NextResponse } from "next/server";
+import { ZodError } from "zod";
+import { getCurrentUser } from "./auth";
+import { db } from "@/db/client";
+import { forms } from "@/db/schema";
+import { and, eq } from "drizzle-orm";
+
+export function fail(message: string, status = 400) { return NextResponse.json({ error: message }, { status }); }
+export function errorResponse(e: unknown) {
+  if (e instanceof ZodError) return fail(e.issues[0]?.message ?? "Invalid input", 400);
+  console.error("API error", e);
+  return fail("Something went wrong. Please try again.", 500);
+}
+export async function ownedForm(id: string) {
+  const user = await getCurrentUser();
+  if (!user) return null;
+  const [form] = await db.select().from(forms).where(and(eq(forms.id, id), eq(forms.ownerId, user.id))).limit(1);
+  return form ?? null;
+}
+export function safeId(id: string) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id); }
+export function sameOrigin(req: Request) {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  try { const host = new URL(origin).host; return host === new URL(req.url).host || host === req.headers.get("x-forwarded-host") || host === req.headers.get("host"); } catch { return false; }
+}

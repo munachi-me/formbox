@@ -1,0 +1,7 @@
+import { notFound } from "next/navigation";
+import { eq, asc, count } from "drizzle-orm";
+import { db } from "@/db/client";
+import { forms, questions, responses } from "@/db/schema";
+import { FormRenderer } from "@/components/FormRenderer";
+export const dynamic="force-dynamic";
+export default async function PublicForm({params}:{params:Promise<{slug:string}>}){const {slug}=await params;const [form]=await db.select().from(forms).where(eq(forms.slug,slug)).limit(1);if(!form||form.status!=="published")notFound();const qs=await db.select().from(questions).where(eq(questions.formId,form.id)).orderBy(asc(questions.position));const [c]=await db.select({n:count()}).from(responses).where(eq(responses.formId,form.id));return <FormRenderer form={{title:form.title,description:form.description,slug:form.slug,status:form.status,settings:form.settings}} questions={qs.map(q=>({id:q.id,type:q.type,title:q.title,description:q.description,required:q.required,options:q.options,settings:q.settings}))} initialCount={Number(c?.n??0)}/>}

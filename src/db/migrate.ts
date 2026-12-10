@@ -10,8 +10,17 @@ import { inspectSchema } from "./readiness";
 
 async function main() {
   loadEnvConfig(process.cwd());
-  const { getEnv } = await import("@/lib/env");
-  const env = getEnv();
+  // Migration/readiness CLI needs database credentials only, not the runtime
+  // AUTH_SECRET or administrator credentials.
+  const env = {
+    DATABASE_URL: process.env.DATABASE_URL || undefined,
+    DATABASE_URL_POOLED: process.env.DATABASE_URL_POOLED || undefined,
+  };
+  for (const url of [env.DATABASE_URL, env.DATABASE_URL_POOLED]) {
+    if (!url) continue;
+    const parsed = new URL(url);
+    if (!["postgres:", "postgresql:"].includes(parsed.protocol)) throw new Error("Database URL must use the PostgreSQL protocol.");
+  }
   if (!env.DATABASE_URL && env.DATABASE_URL_POOLED) {
     throw new Error("DATABASE_URL (direct connection) is required for migrations. A pooled-only URL cannot be used; local fallback has been refused.");
   }

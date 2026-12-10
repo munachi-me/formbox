@@ -1,592 +1,130 @@
 # FormBox
 
-> **Build forms. Collect responses.**
+**Create. Share. Collect. Understand.** A full-stack form-building SaaS built with Next.js App Router, TypeScript, React, Tailwind CSS v4, PostgreSQL, Drizzle ORM, Zod, Recharts, and Lucide React.
 
-FormBox is a modern, lightweight form builder that lets users create custom forms, share them through public links, collect responses, and export submitted data.
+## What works
 
-Built as a full-stack portfolio project with a focus on clean UX, dynamic form building, authentication, database relationships, and modern web development.
+- Email/password registration and login with bcrypt-hashed passwords, signed HttpOnly seven-day sessions, logout, protected dashboard routes, and server-side ownership checks.
+- Form creation, editing, duplication, deletion, searching, filtering, sorting, grid/list views, archiving, publishing, and unpublishing.
+- Visual form builder with 12 question types, in-place question configuration, required fields, descriptions, options, rating/scale settings, question duplication/deletion/reordering (drag and drop plus keyboard-friendly up/down buttons), autosave, and save indicator.
+- Form settings: submit text, confirmation message, collect email, multiple submissions, close form, response limit.
+- Owner-only preview and public share links. Public forms validate answers on both client and server and persist responses to PostgreSQL.
+- Response management with search, sorting, pagination, detailed answers, and CSV export. Answer snapshots preserve the original question label/type when a question changes or is deleted.
+- Actual-data analytics: submission trends, choice distributions, rating averages, and overall form performance.
+- Eight editable templates, dark mode, responsive navigation, loading states, toast feedback, empty states, and confirmation dialogs.
 
-## ✨ Features
+## Local development (zero external services)
 
-### Form Management
-
-* Create forms
-* Edit existing forms
-* Delete forms
-* Save forms as drafts
-* Publish forms
-* Close published forms
-* Generate unique public URLs
-* Preview forms before publishing
-
-### Dynamic Form Builder
-
-FormBox supports multiple question types:
-
-* Short text
-* Long text
-* Number
-* Multiple choice
-* Checkbox
-* Dropdown
-* Rating
-
-Questions can be:
-
-* Added
-* Edited
-* Deleted
-* Reordered
-* Marked as required
-* Configured with custom options
-
-### Public Forms
-
-Published forms can be accessed through a unique URL without requiring an account.
-
-Example:
-
-```text
-https://formbox.app/f/customer-feedback-x8f2
-```
-
-Visitors can fill out and submit forms directly.
-
-### Response Management
-
-Form owners can:
-
-* View submitted responses
-* Open individual responses
-* See submission timestamps
-* Delete responses
-* Export responses as CSV
-
-### Authentication
-
-Users can:
-
-* Create an account
-* Log in
-* Log out
-* Manage their profile
-* Access only their own forms and responses
-
-### UI & UX
-
-* Responsive design
-* Dark-first visual identity
-* Purple and green accent system
-* Smooth GSAP animations
-* Loading states
-* Empty states
-* Error handling
-* Form validation
-* Accessible form controls
-
----
-
-## 🛠️ Tech Stack
-
-### Frontend / Full-stack
-
-* [Next.js](https://nextjs.org/)
-* TypeScript
-* Tailwind CSS
-* GSAP
-
-### Backend
-
-* Next.js Server Actions
-* Next.js Route Handlers
-
-### Database & Authentication
-
-* Supabase
-* PostgreSQL
-* Supabase Auth
-
-### Supporting Libraries
-
-* Zod
-* React Hook Form
-* Lucide React
-* date-fns
-
----
-
-## 🎨 Brand
-
-FormBox uses a minimal, modern SaaS aesthetic.
-
-### Colors
-
-| Color           | Hex       | Usage                     |
-| --------------- | --------- | ------------------------- |
-| Ink             | `#0B0B0F` | Primary dark background   |
-| Ink Light       | `#141419` | Secondary dark surfaces   |
-| Electric Violet | `#7C3AED` | Primary brand color       |
-| Violet Light    | `#8B5CF6` | Hover/secondary purple    |
-| Fresh Green     | `#22C55E` | Success and active states |
-| Soft White      | `#FAFAFA` | Light backgrounds         |
-| Gray            | `#71717A` | Secondary text            |
-| Border          | `#27272A` | Dark UI borders           |
-
-The visual identity is built around **black, violet, green, and white**, with purple acting as the primary brand accent and green representing successful actions and published/active states.
-
----
-
-## 📁 Project Structure
-
-```text
-formbox/
-│
-├── app/
-│   ├── (marketing)/
-│   │   ├── page.tsx
-│   │   └── layout.tsx
-│   │
-│   ├── (auth)/
-│   │   ├── login/
-│   │   │   └── page.tsx
-│   │   └── register/
-│   │       └── page.tsx
-│   │
-│   ├── dashboard/
-│   │   └── page.tsx
-│   │
-│   ├── forms/
-│   │   ├── new/
-│   │   │   └── page.tsx
-│   │   └── [id]/
-│   │       ├── page.tsx
-│   │       ├── preview/
-│   │       │   └── page.tsx
-│   │       └── responses/
-│   │           └── page.tsx
-│   │
-│   ├── f/
-│   │   └── [shareId]/
-│   │       └── page.tsx
-│   │
-│   ├── settings/
-│   │   └── page.tsx
-│   │
-│   └── api/
-│       └── public/
-│           └── forms/
-│               └── [slug]/
-│                   └── submit/
-│                       └── route.ts
-│
-├── actions/
-│   ├── forms.ts
-│   ├── questions.ts
-│   └── responses.ts
-│
-├── components/
-│   ├── ui/
-│   ├── forms/
-│   ├── dashboard/
-│   ├── landing/
-│   └── animations/
-│
-├── hooks/
-│
-├── lib/
-│   ├── supabase/
-│   ├── validations/
-│   ├── csv.ts
-│   └── utils.ts
-│
-├── types/
-│
-├── public/
-│
-├── .env.local
-├── next.config.ts
-├── package.json
-└── README.md
-```
-
----
-
-## 🗄️ Database Structure
-
-FormBox uses PostgreSQL through Supabase.
-
-```text
-profiles
-    │
-    │ 1:N
-    ▼
-forms
-    │
-    ├───────────────┐
-    │               │
-    │ 1:N           │ 1:N
-    ▼               ▼
-questions       responses
-                    │
-                    │ 1:N
-                    ▼
-                  answers
-```
-
-### Profiles
-
-Stores public user information associated with Supabase Auth users.
-
-```text
-profiles
-├── id
-├── name
-├── email
-├── created_at
-└── updated_at
-```
-
-### Forms
-
-Stores form information.
-
-```text
-forms
-├── id
-├── user_id
-├── title
-├── description
-├── slug
-├── status
-├── created_at
-├── updated_at
-└── published_at
-```
-
-Possible statuses:
-
-```text
-draft
-published
-closed
-```
-
-### Questions
-
-Stores individual form questions.
-
-```text
-questions
-├── id
-├── form_id
-├── type
-├── label
-├── description
-├── required
-├── position
-├── options
-└── created_at
-```
-
-### Responses
-
-Represents an individual form submission.
-
-```text
-responses
-├── id
-├── form_id
-└── submitted_at
-```
-
-### Answers
-
-Stores the answer to each question within a response.
-
-```text
-answers
-├── id
-├── response_id
-├── question_id
-└── value
-```
-
-The `value` column uses PostgreSQL `JSONB` to support different answer types.
-
----
-
-## 🔐 Security
-
-FormBox uses Supabase Row Level Security to protect user data.
-
-Users can only manage their own:
-
-* Forms
-* Questions
-* Responses
-* Profile information
-
-Public visitors can only access forms that have been published.
-
-Response submission is validated server-side to prevent invalid or malicious data from being inserted.
-
-Additional protections include:
-
-* Server-side validation with Zod
-* Authentication checks
-* Form ownership checks
-* Required-field validation
-* Question type validation
-* Rate limiting for public submissions
-
----
-
-## 🚀 Getting Started
-
-### 1. Clone the repository
-
-```bash
-git clone https://github.com/your-username/formbox.git
-
-cd formbox
-```
-
-### 2. Install dependencies
+Requirements: Node.js 20+, npm.
 
 ```bash
 npm install
-```
-
-### 3. Create a Supabase project
-
-Create a project in Supabase and obtain:
-
-* Project URL
-* Anon/Public Key
-
-### 4. Configure environment variables
-
-Create:
-
-```text
-.env.local
-```
-
-Add:
-
-```env
-NEXT_PUBLIC_SUPABASE_URL=your_supabase_url
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
-```
-
-If the application requires server-only Supabase credentials, add the appropriate server-side environment variable as well and **never expose service-role credentials to the client**.
-
-### 5. Set up the database
-
-Run the project's SQL schema and RLS policies in the Supabase SQL Editor.
-
-The database should contain:
-
-```text
-profiles
-forms
-questions
-responses
-answers
-```
-
-### 6. Start the development server
-
-```bash
+cp .env.example .env.local
+# Set AUTH_SECRET in .env.local (generate with: openssl rand -hex 32)
+npm run db:migrate
 npm run dev
 ```
 
-Open:
+Open http://localhost:3000. Without `DATABASE_URL`, FormBox runs an **embedded PostgreSQL database** via PGlite stored at `./data/pglite`. This is real PostgreSQL, not a fake in-memory API. It persists between restarts. PGlite is intended for single-process development only: **stop the web server before running `db:migrate`**. Do not deploy the PGlite fallback on serverless hosting.
 
-```text
-http://localhost:3000
-```
+## Neon / production deployment
 
----
+1. Create a Neon PostgreSQL database and copy its **pooled** connection string (with `sslmode=require`).
+2. Set `DATABASE_URL`, optionally `DATABASE_URL_POOLED` for app traffic, `AUTH_SECRET` (at least 32 random bytes), and `NEXT_PUBLIC_APP_URL` in your Vercel project/environment. Do not expose `DATABASE_URL` or `AUTH_SECRET` to the browser.
+3. Apply migrations from your local machine/CI with `DATABASE_URL="..." npm run db:migrate`. Run migrations **before** deploying new app code. The migration command loads `.env.local` automatically when available and uses the direct `DATABASE_URL`. The SQL files are in `drizzle/`.
+4. Deploy the repository to Vercel (Next.js preset, `npm run build`). PostgreSQL TCP through `postgres-js` supports interactive transactions needed for response limits and form saves. Use the Neon pooled endpoint.
+5. Use a single stable `AUTH_SECRET` across all deployment instances. Rotating it invalidates all existing sessions.
 
-## 🧪 Development
+GitHub → Vercel: import the repository, set the environment variables above, and deploy. No paid service is required within Neon/Vercel free-tier limits. For local development with hosted Neon, set `DATABASE_URL` in `.env.local`; the migration command loads `.env.local` automatically.
 
-Run the development server:
+### Environment variables
 
-```bash
-npm run dev
-```
+| Variable | Required in production | Description |
+|---|---|---|
+| `DATABASE_URL` | Yes | Neon direct PostgreSQL connection string for migrations; used for runtime if pooled URL is absent. Omit for local PGlite. |
+| `DATABASE_URL_POOLED` | Recommended | Neon pooled PostgreSQL connection string for app runtime. |
+| `AUTH_SECRET` | Yes | Long random secret for JWT signing. |
+| `NEXT_PUBLIC_APP_URL` | Recommended | Base URL for deployment; used for reference and future integrations. |
+| `PORT` | No | Server port, default 3000. |
 
-Build the application:
+See `.env.example` for a copyable template.
 
-```bash
-npm run build
-```
-
-Start the production server:
-
-```bash
-npm start
-```
-
-Run linting:
+## Commands
 
 ```bash
-npm run lint
+npm run dev           # development server (0.0.0.0:3000 by default with -- --hostname 0.0.0.0)
+npm run build         # production build + type validation
+npm run start         # production server (run after build)
+npm run typecheck     # tsc --noEmit
+npm run lint          # ESLint
+npm run test          # Vitest unit tests
+npm run test:smoke    # 22 full-stack checks against a running server
+npm run db:migrate    # apply drizzle/*.sql migrations (stop PGlite server first)
+npm run db:generate   # generate a Drizzle migration after schema changes
 ```
 
----
+**Smoke test:** run the server in another terminal first. `SMOKE_URL` defaults to `http://localhost:3000`. The test creates randomized users/forms and removes the created forms. It checks authentication, unauthorized access, form CRUD, builder saves, publishing, validation, submissions, limits, response access, analytics, duplication, unpublishing, deletion, and logout.
 
-## 🔄 Application Flow
+## Architecture
 
-A typical FormBox workflow looks like this:
+- `src/app` — App Router pages, API route handlers, and protected dashboard routes.
+- `src/components` — reusable UI, marketing chrome, builder, renderer, dashboard, analytics, responses.
+- `src/db/schema.ts` — normalized users/forms/questions/responses/answers schema; cascade deletes, indexes, snapshots.
+- `src/db/client.ts` — PostgreSQL connection (Neon/standard PostgreSQL) or embedded PGlite local fallback.
+- `src/lib` — auth, validation, templates, answer rules, shared helpers.
+- `drizzle/` — SQL migrations.
+- `scripts/smoke.mjs` — full-stack integration checks.
 
-```text
-Create Account
-      ↓
-Login
-      ↓
-Dashboard
-      ↓
-Create Form
-      ↓
-Add Questions
-      ↓
-Customize Form
-      ↓
-Preview
-      ↓
-Publish
-      ↓
-Generate Public URL
-      ↓
-Share Form
-      ↓
-Receive Responses
-      ↓
-View Responses
-      ↓
-Export CSV
-```
+## Security notes & operational limits
 
----
+- Every private API handler verifies the signed session and form ownership on the server. Client-provided IDs/answers are validated; SQL is parameterized by Drizzle. Public routes expose only published forms.
+- Session cookies are HttpOnly, SameSite=Lax, and Secure on HTTPS production deployments. Mutating APIs check Origin where provided. A missing Origin is accepted for non-browser clients; use edge/WAF CSRF enforcement if your threat model requires it.
+- Public submissions use DB-backed, per-form/IP-hash rate limiting (5 per minute), transaction-protected response limits, and an IP-hash-based one-response-per-visitor option. IP hashing is best-effort: shared IPs can collide, and proxy forwarded headers must be trustworthy. For serious abuse resistance at scale, add trusted edge rate limiting or CAPTCHA.
+- FormBox does not send emails, host file uploads, provide billing, or offer password recovery in this release. No payment provider or fake subscription is present.
+- Migration runner uses idempotent SQL files, not a migration history table. Each new migration must be re-runnable or guarded; for larger deployments, switch to a versioned migration runner with a migration journal.
 
-## 🗺️ Roadmap
+## Changes relative to the original `munachi-me/formbox` repository
 
-### MVP
+This branch keeps the original `public/formbox.jpg` brand mark (including the favicon) and adds the About, Contact, Privacy, and Terms pages that were present in the original site. It adds owner-authorized individual-response deletion with a confirmation dialog, preserving the original response-management workflow. The original contact page used a mailto action; this branch keeps it honest as an email link rather than claiming a support backend exists.
 
-* [x] Project setup
-* [ ] Authentication
-* [ ] Dashboard
-* [ ] Form CRUD
-* [ ] Dynamic form builder
-* [ ] Question types
-* [ ] Question reordering
-* [ ] Form preview
-* [ ] Form publishing
-* [ ] Public form URLs
-* [ ] Response collection
-* [ ] Response dashboard
-* [ ] CSV export
-* [ ] Responsive UI
-* [ ] GSAP animations
-* [ ] Production deployment
+The original project used Supabase authentication/database, a smaller question-type set, and client-side hooks. This branch is a Next.js/Drizzle/PostgreSQL rewrite with server-side ownership checks, local PGlite support, response snapshots, response limits, analytics, and automated tests. It does **not** migrate existing Supabase accounts/forms/responses. The two systems have different schemas and credential formats; plan an explicit data migration before replacing an existing production deployment.
 
-### Future
+The privacy/terms pages are transparent release summaries, not legal advice. Review them with your legal counsel and replace the contact email if appropriate before public launch.
 
-Potential future features include:
+## Neon environment provided for this workspace
 
-* [ ] Form duplication
-* [ ] Response statistics
-* [ ] Search and filtering
-* [ ] Custom thank-you messages
-* [ ] Custom form themes
-* [ ] Form templates
-* [ ] File upload questions
-* [ ] Email notifications
-* [ ] Webhooks
-* [ ] Embeddable forms
-* [ ] Advanced analytics
-* [ ] Custom domains
+The local, Git-ignored `.env.local` contains the supplied Neon credentials. Runtime queries prefer `DATABASE_URL_POOLED`; migrations use direct `DATABASE_URL`. FormBox still uses its own bcrypt/JWT authentication because `NEON_AUTH_BASE_URL` was supplied as a placeholder, not a real service URL. Credentials for Storage, AI Gateway and Realtime are present in the local env file but **not called by the app**: there is no file-upload, AI, or live subscription feature in FormBox. `neon.ts` is a CLI service declaration; the example function has not been deployed because Neon CLI authentication is unavailable in this sandbox. Do not treat configured env vars as proof that a service is integrated or deployed.
 
----
+The provided credentials appeared in a conversation. Rotate the database password, object storage keys, AI token, realtime secret and `AUTH_SECRET` before production deployment, and update your deployment's environment variables.
 
-## 🎯 Project Goals
+## Second implementation update — integrations and UI
 
-FormBox is designed to demonstrate practical full-stack development skills including:
+- The environment is validated centrally in `src/lib/env.ts`; production requires `AUTH_SECRET` (32+ characters) and a database URL. Secrets never cross into client components. The original bcrypt/JWT auth is retained: the supplied `NEON_AUTH_BASE_URL` remains a placeholder, and switching providers without a user migration would create inconsistent identities.
+- Neon Postgres uses `DATABASE_URL_POOLED` for Next.js application traffic and the direct `DATABASE_URL` for migrations. `0003_covers.sql` adds cover-image object key and MIME columns. Migration **has not been applied to the remote Neon branch** in the latest run: the supplied direct database credential returned password authentication failed. The local PGlite development database has all three migrations.
+- Private S3-compatible cover images use server-side AWS SDK, size/MIME/signature checks, randomized object keys, owner-only mutations, public reads only on published forms, DB metadata, and best-effort object cleanup. The configured Storage credential returned `InvalidAccessKeyId` (403), so uploads cannot succeed until it is rotated/reissued.
+- AI form generation and question wording/options/description suggestions call the documented Neon AI Gateway `/v1/chat/completions` endpoint from authenticated server routes, Zod-validate results and require explicit user review. The configured Gateway token returned HTTP 401. The builder disables the entry points when connectivity checks fail.
+- Realtime requires a sealed-query backend plus the `@neon/realtime` client; the current Node 20 environment is below the Neon Realtime toolchain’s Node 22 requirement. A safe subscription bridge has not been added, so no live events are claimed. Neon Functions are not required for the synchronous Next.js routes; `hello.ts` is the CLI-generated, undeployed example and is not used by the app.
+- In local development, authenticated developers can check `/api/integrations/status` for **configured vs operational** status; it returns 404 in production. Never show a configured-only service as operational.
+- Management UI now has compact forms and responses tables, multi-select/bulk form actions, bulk response deletion, real dashboard KPIs and response trends, and a more restrained neutral design. The builder has an AI entry point and cover-image control.
 
-* Next.js App Router
-* TypeScript
-* Server Components
-* Server Actions
-* Route Handlers
-* PostgreSQL database design
-* Supabase authentication
-* Row Level Security
-* CRUD operations
-* Dynamic form generation
-* Server-side validation
-* REST-style endpoints
-* Responsive UI development
-* Animation with GSAP
-* CSV data generation
-* Production deployment
+**Operational limitation:** Replace/rotate the supplied database, AI Gateway, and Storage credentials in a secure secret store, re-run `npm run db:migrate` against Neon, then repeat the smoke suite. Do not commit credentials or paste replacements into chat. The app does not support file-upload questions yet; cover images are the only storage-backed user uploads.
 
----
+## Administrator control center
 
-## 📸 Screenshots
+Set `ADMIN_USERNAME` (3+ characters), `ADMIN_PASSWORD` (12+ characters), and `ADMIN_SESSION_SECRET` (32+ characters) as **server-only secrets** to enable `/admin/login`. They are independent from member registration and are never stored in the database. Leave any of them unset to disable admin login. Admin sessions use a separately signed, eight-hour, HttpOnly, SameSite=Strict cookie; HTTPS deployments use Secure. Failed admin logins are recorded with a keyed IP hash in PostgreSQL and limited to five per 15 minutes. Place the app behind a trusted reverse proxy/WAF; do not trust client-supplied forwarded IP headers at an untrusted edge.
 
-Screenshots will be added once the main UI is complete.
+The separate `/admin` layout and all `/api/admin/*` operations validate the admin session on the server. Members cannot use admin API operations. Admin pages cover overview, members and details, forms and details, responses and details, managed templates, tracked cover storage, activity, settings, and integration diagnostics. Account suspension invalidates member sessions and blocks login; reactivation restores access. Admin templates live in PostgreSQL and published ones appear alongside the built-in code-managed templates for members.
 
-Planned screenshots:
+`0004_admin.sql` adds account suspension, tracked cover size, auditable events, distributed login attempt records, managed templates and platform settings. Run `npm run db:migrate` against the production **direct** `DATABASE_URL` before deploying the new code. Audits cover member registration and updates, form creation/publication/deletion, public responses, template changes, administrative moderation and settings changes. Logs omit passwords and tokens.
 
-* Landing page
-* Dashboard
-* Form builder
-* Form preview
-* Public form
-* Response dashboard
+The admin settings with implemented effects are registration availability (blocks registration), maintenance mode (blocks public submissions), and maximum cover size (checked on upload). Storage shows database-tracked cover objects and, when S3 connectivity works, a bounded read-only orphan count. Admin cover deletion requires the storage service to be operational. The integration page uses safe read-only probes and never returns secrets.
 
----
+### QA-only embedded database
 
-## 🚀 Deployment
+For local QA when the supplied Neon password is invalid, `FORMBOX_LOCAL_TEST=1` explicitly permits PGlite with `next start` **only outside Vercel**. This is not a serverless production configuration and should never be set in a deployment. Normally a production start without `DATABASE_URL` fails closed. The QA preview intentionally does not set permanent admin credentials; configure them securely to use the admin interface.
 
-Recommended deployment setup:
+Run `npm run test:admin` with a running server configured with matching `ADMIN_USERNAME` and `ADMIN_PASSWORD`. The suite covers admin login, member suspension/reactivation, global form moderation, template CRUD, response deletion, maintenance/registration controls, and member/admin authorization. It creates and removes a temporary member; it restores platform settings after the test.
 
-```text
-┌──────────────────────┐
-│       Vercel         │
-│      Next.js         │
-└──────────┬───────────┘
-           │
-           ▼
-┌──────────────────────┐
-│      Supabase        │
-│                      │
-│  PostgreSQL + Auth   │
-└──────────────────────┘
-```
+### Current admin limitations
 
-FormBox can be deployed directly to Vercel while Supabase handles the database and authentication infrastructure.
-
----
-
-## 📄 License
-
-This project is available under the MIT License.
-
----
-
-## 👨‍💻 Author
-
-Built by **Munachi**.
-
-A full-stack development project focused on building a simple, polished, and practical form collection experience.
-
----
-
-<p align="center">
-  <strong>FormBox</strong>
-  <br />
-  Build forms. Collect responses.
-</p>
+Admin form editing covers title, description and status, not the full question builder. Built-in templates are code-managed and not editable through admin; custom managed templates use a validated JSON question editor. Admin storage cannot remove untracked orphan objects yet and cannot view files while the supplied S3 credential is rejected. Registration/form/response trend comparisons beyond the response chart are not implemented. The supplied Neon database password still rejects authentication, so `0004_admin.sql` is applied to local PGlite only until valid Neon credentials are configured. Do not treat local smoke tests as proof of remote database readiness.

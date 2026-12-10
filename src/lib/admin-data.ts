@@ -1,0 +1,4 @@
+import { db } from "@/db/client";
+import { users,forms,responses,answers,auditEvents,managedTemplates } from "@/db/schema";
+import { desc } from "drizzle-orm";
+export async function adminData(){const [members,allForms,allResponses,allAnswers,events,templates]=await Promise.all([db.select({id:users.id,name:users.name,email:users.email,createdAt:users.createdAt,updatedAt:users.updatedAt,suspendedAt:users.suspendedAt}).from(users).orderBy(desc(users.createdAt)),db.select().from(forms).orderBy(desc(forms.createdAt)),db.select().from(responses).orderBy(desc(responses.submittedAt)),db.select().from(answers),db.select().from(auditEvents).orderBy(desc(auditEvents.createdAt)).limit(500),db.select().from(managedTemplates).orderBy(desc(managedTemplates.createdAt))]);return{members,allForms,allResponses,allAnswers,events,templates}}

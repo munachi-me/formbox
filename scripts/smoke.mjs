@@ -54,7 +54,7 @@ finally {
   try {
     const nextEnv = await import("@next/env");
     nextEnv.default.loadEnvConfig(process.cwd());
-    if (process.env.DATABASE_URL) {
+    if (process.env.DATABASE_URL && process.env.FORMBOX_LOCAL_TEST !== "1") {
       const { default: postgres } = await import("postgres");
       const sql = postgres(process.env.DATABASE_URL, { prepare: false });
       try { await sql`delete from users where email = ${user.email} or email = ${other.email}`; }

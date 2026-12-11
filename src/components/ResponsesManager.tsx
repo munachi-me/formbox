@@ -22,6 +22,7 @@ import {
   Tr,
   buttonStyles,
 } from "./ui";
+import { SelectionActionPane, type SelectionAction } from "./SelectionActionPane";
 import { useToast } from "./Toast";
 import { displayAnswer } from "@/lib/answers";
 import { formatDateTime } from "@/lib/utils";
@@ -92,34 +93,92 @@ export function ResponsesManager({ form, initial }: { form: Form; initial: Row[]
   const toggle = (id: string) =>
     setChecked((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
 
+  async function exportSelected(ids: string[]) {
+    if (!ids.length || busy) return;
+    setBusy(true);
+    try {
+      const r = await fetch(
+        `/api/forms/${form.id}/export?ids=${encodeURIComponent(ids.join(","))}`
+      );
+      if (!r.ok) {
+        const data = await r.json().catch(() => ({}));
+        throw new Error(data.error ?? "Could not export responses");
+      }
+      const blob = await r.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${form.slug}-responses-selected.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast(`${ids.length} response${ids.length === 1 ? "" : "s"} exported`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not export responses", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function remove() {
-    if (!deleteIds?.length) return;
+    if (!deleteIds?.length || busy) return;
     setBusy(true);
     let deleted = 0;
+    const failed: { id: string; label: string; message: string }[] = [];
     for (const id of deleteIds) {
+      const row = rows.find((item) => item.id === id);
       try {
         const r = await fetch(`/api/forms/${form.id}/responses/${id}`, { method: "DELETE" });
-        if (r.ok) {
-          setRows((v) => v.filter((x) => x.id !== id));
-          deleted++;
-        } else {
-          const d = await r.json();
-          toast(d.error ?? "Could not delete response", "error");
+        if (!r.ok) {
+          const data = await r.json().catch(() => ({}));
+          throw new Error(data.error ?? "Could not delete response");
         }
-      } catch {
-        toast("Could not delete response", "error");
+        setRows((v) => v.filter((x) => x.id !== id));
+        deleted++;
+      } catch (e) {
+        failed.push({
+          id,
+          label: row?.respondentEmail ?? `Response ${id.slice(0, 8)}`,
+          message: e instanceof Error ? e.message : "Could not delete response",
+        });
       }
     }
     setBusy(false);
     setDeleteIds(null);
-    setChecked([]);
+    setChecked(failed.map((item) => item.id));
     setSelected(null);
     if (deleted) toast(`${deleted} response${deleted === 1 ? "" : "s"} deleted`);
+    if (failed.length) {
+      const names = failed.slice(0, 2).map((item) => `${item.label} (${item.message})`).join("; ");
+      toast(
+        `${failed.length} response${failed.length === 1 ? "" : "s"} failed${deleted ? `, ${deleted} deleted` : ""}: ${names}${failed.length > 2 ? ` +${failed.length - 2} more` : ""}`,
+        "error"
+      );
+    }
   }
 
   const cards = (
-    <div className="grid gap-3 sm:hidden">
-      {slice.map((response, index) => (
+    <>
+      <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-muted sm:hidden">
+        <label className="inline-flex cursor-pointer items-center gap-2">
+          <Checkbox
+            aria-label="Select all responses on this page"
+            checked={allSelected}
+            onChange={(e) =>
+              setChecked(
+                e.target.checked
+                  ? [...new Set([...checked, ...slice.map((r) => r.id)])]
+                  : checked.filter((id) => !slice.some((r) => r.id === id))
+              )
+            }
+          />
+          Select page
+        </label>
+        <span className="tabular-nums text-faint">{slice.length} responses</span>
+      </div>
+      <div className="grid gap-3 sm:hidden">
+        {slice.map((response, index) => (
         <article
           key={response.id}
           className="rounded-xl border border-line bg-surface p-4 shadow-xs"
@@ -174,8 +233,35 @@ export function ResponsesManager({ form, initial }: { form: Form; initial: Row[]
               .join(" · ") || "No answers recorded"}
           </button>
         </article>
-      ))}
-    </div>
+        ))}
+      </div>
+    </>
+  );
+
+  const selectedRows = rows.filter((row) => checked.includes(row.id));
+  const paneActions: SelectionAction[] = [];
+  if (selectedRows.length === 1) {
+    paneActions.push({
+      key: "view",
+      label: "View response",
+      icon: <Eye className="h-3.5 w-3.5" />,
+      onSelect: () => setSelected(selectedRows[0]),
+    });
+  }
+  paneActions.push(
+    {
+      key: "export",
+      label: selectedRows.length === 1 ? "Export response" : "Export selected",
+      icon: <Download className="h-3.5 w-3.5" />,
+      onSelect: () => exportSelected(checked),
+    },
+    {
+      key: "delete",
+      label: "Delete",
+      icon: <Trash2 className="h-3.5 w-3.5" />,
+      destructive: true,
+      onSelect: () => setDeleteIds(checked),
+    }
   );
 
   return (
@@ -222,39 +308,32 @@ export function ResponsesManager({ form, initial }: { form: Form; initial: Row[]
           placeholder="Search responses, emails, answers…"
           className="w-full sm:max-w-xs"
         />
-        <Select
-          value={range}
-          onChange={(e) => {
-            setRange(e.target.value);
-            setPage(1);
-          }}
-          className="w-auto"
-          aria-label="Date range"
-        >
-          <option value="all">All time</option>
-          <option value="7">Last 7 days</option>
-          <option value="30">Last 30 days</option>
-        </Select>
-        <Select
-          value={sort}
-          onChange={(e) => setSort(e.target.value)}
-          className="w-auto"
-          aria-label="Sort responses"
-        >
-          <option value="newest">Newest first</option>
-          <option value="oldest">Oldest first</option>
-        </Select>
-        {checked.length > 0 && (
-          <div className="flex items-center gap-2 sm:ml-auto">
-            <span className="text-[11.5px] text-muted">{checked.length} selected</span>
-            <Button size="sm" variant="danger" onClick={() => setDeleteIds(checked)}>
-              <Trash2 className="h-3.5 w-3.5" /> Delete
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setChecked([])}>
-              Clear
-            </Button>
-          </div>
-        )}
+        <div className="w-full shrink-0 sm:w-[150px]">
+          <Select
+            value={range}
+            onChange={(e) => {
+              setRange(e.target.value);
+              setPage(1);
+            }}
+            className="w-full"
+            aria-label="Date range"
+          >
+            <option value="all">All time</option>
+            <option value="7">Last 7 days</option>
+            <option value="30">Last 30 days</option>
+          </Select>
+        </div>
+        <div className="w-full shrink-0 sm:w-[150px]">
+          <Select
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+            className="w-full"
+            aria-label="Sort responses"
+          >
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+          </Select>
+        </div>
       </div>
 
       {list.length === 0 ? (
@@ -397,6 +476,14 @@ export function ResponsesManager({ form, initial }: { form: Form; initial: Row[]
           </div>
         </>
       )}
+
+      <SelectionActionPane
+        count={checked.length}
+        actions={paneActions}
+        onClear={() => setChecked([])}
+        busy={busy}
+        label={checked.length === 1 ? "response selected" : "responses selected"}
+      />
 
       <Modal
         open={!!selected}

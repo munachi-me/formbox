@@ -22,6 +22,7 @@ import {
   Tr,
 } from "./ui";
 import { NewFormButton } from "./NewFormButton";
+import { SelectionActionPane, type SelectionAction } from "./SelectionActionPane";
 import { useToast } from "./Toast";
 import {
   Archive,
@@ -29,6 +30,7 @@ import {
   ChartNoAxesCombined,
   Copy,
   Eye,
+  EyeOff,
   Files,
   Globe2,
   LayoutGrid,
@@ -97,9 +99,10 @@ export function FormsManager({ initial }: { initial: Item[] }) {
   const allVisibleSelected = visible.length > 0 && visible.every((f) => selected.includes(f.id));
 
   async function act(ids: string[], action: Action) {
+    if (busy || !ids.length) return;
     setBusy(true);
-    let successes = 0;
-    const failed: string[] = [];
+    const succeeded: string[] = [];
+    const failed: { id: string; label: string; message: string }[] = [];
 
     for (const id of ids) {
       const form = items.find((f) => f.id === id);
@@ -116,20 +119,24 @@ export function FormsManager({ initial }: { initial: Item[] }) {
         });
         const data = await r.json();
         if (!r.ok) throw new Error(data.error);
-        successes++;
+        succeeded.push(id);
         if (action === "delete") setItems((v) => v.filter((x) => x.id !== id));
         else if (action === "duplicate")
           setItems((v) => [{ ...data.form, responseCount: 0 }, ...v]);
         else setItems((v) => v.map((x) => (x.id === id ? { ...x, ...data.form } : x)));
       } catch (e) {
-        failed.push(`${form.title}: ${e instanceof Error ? e.message : "Action failed"}`);
+        failed.push({
+          id,
+          label: form.title,
+          message: e instanceof Error ? e.message : "Action failed",
+        });
       }
     }
 
-    setSelected([]);
+    setSelected(failed.map((item) => item.id));
     setConfirm(null);
     setBusy(false);
-    if (successes) {
+    if (succeeded.length) {
       const verb =
         action === "publish"
           ? "published"
@@ -142,9 +149,15 @@ export function FormsManager({ initial }: { initial: Item[] }) {
                 : action === "archive"
                   ? "archived"
                   : "unpublished";
-      toast(`${successes} form${successes === 1 ? "" : "s"} ${verb}`);
+      toast(`${succeeded.length} form${succeeded.length === 1 ? "" : "s"} ${verb}`);
     }
-    if (failed.length) toast(failed.slice(0, 2).join("; "), "error");
+    if (failed.length) {
+      const names = failed.slice(0, 2).map((item) => `${item.label} (${item.message})`).join("; ");
+      toast(
+        `${failed.length} form${failed.length === 1 ? "" : "s"} failed${succeeded.length ? `, ${succeeded.length} succeeded` : ""}: ${names}${failed.length > 2 ? ` +${failed.length - 2} more` : ""}`,
+        "error"
+      );
+    }
     router.refresh();
   }
 
@@ -230,9 +243,139 @@ export function FormsManager({ initial }: { initial: Item[] }) {
     },
   ];
 
+  const selectedItems = items.filter((form) => selected.includes(form.id));
+  const selectedStates = new Set(selectedItems.map(formStatus));
+  const allSameState = selectedStates.size === 1;
+  const single = selectedItems.length === 1 ? selectedItems[0] : null;
+  const paneActions: SelectionAction[] = [];
+
+  if (single) {
+    const state = formStatus(single);
+    paneActions.push(
+      {
+        key: "open",
+        label: "Open builder",
+        icon: <PenLine className="h-3.5 w-3.5" />,
+        onSelect: () => router.push(`/dashboard/forms/${single.id}/builder`),
+      },
+      {
+        key: "preview",
+        label: "Preview",
+        icon: <Eye className="h-3.5 w-3.5" />,
+        onSelect: () => router.push(`/dashboard/forms/${single.id}/preview`),
+      },
+      {
+        key: "duplicate",
+        label: "Duplicate",
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => act([single.id], "duplicate"),
+      }
+    );
+    if (state === "draft") {
+      paneActions.push({
+        key: "publish",
+        label: "Publish",
+        icon: <Globe2 className="h-3.5 w-3.5" />,
+        onSelect: () => act([single.id], "publish"),
+      });
+    } else if (state === "published" || state === "closed") {
+      paneActions.push({
+        key: "unpublish",
+        label: "Unpublish",
+        icon: <EyeOff className="h-3.5 w-3.5" />,
+        onSelect: () => act([single.id], "unpublish"),
+      });
+    } else if (state === "archived") {
+      paneActions.push({
+        key: "restore",
+        label: "Restore",
+        icon: <RotateCcw className="h-3.5 w-3.5" />,
+        onSelect: () => act([single.id], "restore"),
+      });
+    }
+    if (state !== "archived") {
+      paneActions.push({
+        key: "archive",
+        label: "Archive",
+        icon: <Archive className="h-3.5 w-3.5" />,
+        onSelect: () => act([single.id], "archive"),
+      });
+    }
+    paneActions.push({
+      key: "delete",
+      label: "Delete",
+      icon: <Trash2 className="h-3.5 w-3.5" />,
+      destructive: true,
+      onSelect: () => setConfirm({ ids: [single.id], action: "delete" }),
+    });
+  } else if (selectedItems.length > 1) {
+    if (allSameState) {
+      const state = [...selectedStates][0];
+      if (state === "draft") {
+        paneActions.push({
+          key: "publish",
+          label: "Publish all",
+          icon: <Globe2 className="h-3.5 w-3.5" />,
+          onSelect: () => act(selected, "publish"),
+        });
+      } else if (state === "published" || state === "closed") {
+        paneActions.push({
+          key: "unpublish",
+          label: "Unpublish all",
+          icon: <EyeOff className="h-3.5 w-3.5" />,
+          onSelect: () => act(selected, "unpublish"),
+        });
+      } else if (state === "archived") {
+        paneActions.push({
+          key: "restore",
+          label: "Restore all",
+          icon: <RotateCcw className="h-3.5 w-3.5" />,
+          onSelect: () => act(selected, "restore"),
+        });
+      }
+    }
+    if (selectedItems.some((form) => formStatus(form) !== "archived")) {
+      paneActions.push({
+        key: "archive",
+        label: "Archive",
+        icon: <Archive className="h-3.5 w-3.5" />,
+        onSelect: () => act(selected, "archive"),
+      });
+    }
+    paneActions.push(
+      {
+        key: "duplicate",
+        label: "Duplicate",
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => act(selected, "duplicate"),
+      },
+      {
+        key: "delete",
+        label: "Delete",
+        icon: <Trash2 className="h-3.5 w-3.5" />,
+        destructive: true,
+        onSelect: () => setConfirm({ ids: selected, action: "delete" }),
+      }
+    );
+  }
+
   const grid = (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {visible.map((form) => (
+    <>
+      <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-muted">
+        <label className="inline-flex cursor-pointer items-center gap-2">
+          <Checkbox
+            aria-label="Select all forms on this page"
+            checked={allVisibleSelected}
+            onChange={(e) => toggleVisible(e.target.checked)}
+          />
+          Select page
+        </label>
+        <span className="tabular-nums text-faint">
+          {visible.length} form{visible.length === 1 ? "" : "s"}
+        </span>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {visible.map((form) => (
         <article
           key={form.id}
           className="group flex flex-col rounded-xl border border-line bg-surface p-4 shadow-xs transition-colors hover:border-line-strong"
@@ -264,8 +407,9 @@ export function FormsManager({ initial }: { initial: Item[] }) {
             <span>{formatDate(form.updatedAt)}</span>
           </div>
         </article>
-      ))}
-    </div>
+              ))}
+      </div>
+    </>
   );
 
   return (
@@ -339,38 +483,6 @@ export function FormsManager({ initial }: { initial: Item[] }) {
           </div>
         </div>
       </div>
-
-      {selected.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-brand/25 bg-brand-soft px-3 py-2">
-          <span className="text-[11.5px] font-semibold text-brand-strong">
-            {selected.length} selected
-          </span>
-          <div className="ml-auto flex flex-wrap items-center gap-1.5">
-            <Button size="sm" variant="secondary" onClick={() => act(selected, "publish")}>
-              Publish
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => act(selected, "archive")}>
-              Archive
-            </Button>
-            <Button size="sm" variant="secondary" onClick={() => act(selected, "restore")}>
-              Restore
-            </Button>
-            <Button
-              size="sm"
-              variant="danger"
-              onClick={() => setConfirm({ ids: selected, action: "delete" })}
-            >
-              Delete
-            </Button>
-            <button
-              onClick={() => setSelected([])}
-              className="px-2 text-[11px] text-brand-strong hover:underline"
-            >
-              Clear
-            </button>
-          </div>
-        </div>
-      )}
 
       {list.length === 0 ? (
         <EmptyState
@@ -504,6 +616,14 @@ export function FormsManager({ initial }: { initial: Item[] }) {
           onPage={setPage}
         />
       )}
+
+      <SelectionActionPane
+        count={selected.length}
+        actions={paneActions}
+        onClear={() => setSelected([])}
+        busy={busy}
+        label={selected.length === 1 ? "form selected" : "forms selected"}
+      />
 
       <ConfirmDialog
         open={!!confirm}

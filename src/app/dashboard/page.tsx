@@ -293,8 +293,8 @@ export default async function Dashboard() {
         </Panel>
 
         <Panel
-          title="Recent submissions"
-          description="Newest responses across your forms"
+          title="Recent activity"
+          description="Latest responses across your forms"
           flush
           actions={<Inbox className="h-3.5 w-3.5 text-faint" />}
         >

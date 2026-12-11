@@ -39,12 +39,6 @@ export default async function Forms() {
           ],
         }))}
         filters={{ label: "status", values: ["draft", "published", "archived"] }}
-        bulkAction={{
-          label: "Archive",
-          method: "PATCH",
-          path: "/api/admin/forms/:id",
-          body: { status: "archived" },
-        }}
         actionKind="forms"
       />
     </div>

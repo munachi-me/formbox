@@ -44,6 +44,7 @@ export default async function Responses() {
           };
         })}
         filters={{ label: "forms", values: formTitles }}
+        exportUrl="/api/admin/responses/export"
         actionKind="responses"
       />
     </div>

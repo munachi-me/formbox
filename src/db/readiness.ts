@@ -1,11 +1,13 @@
 import type { Sql } from "postgres";
 
 /** Required schema for the deployed app. Check structure, not merely a migrations table. */
-export const requiredTables = ["users", "forms", "questions", "responses", "answers", "audit_events", "admin_login_attempts", "managed_templates", "platform_settings", "plans"] as const;
+export const requiredTables = ["users", "forms", "questions", "responses", "answers", "audit_events", "admin_login_attempts", "managed_templates", "contact_messages", "platform_settings", "plans"] as const;
 export const requiredColumns = {
   users: ["plan_id", "suspended_at"],
   forms: ["cover_key", "cover_mime", "cover_size"],
   responses: ["ip_hash", "submitted_at"],
+  managed_templates: ["slug", "intended_use", "icon", "featured", "use_count", "settings"],
+  contact_messages: ["name", "email", "subject", "message", "ip_hash", "status", "created_at"],
 } as const;
 
 export async function inspectSchema(sql: Pick<Sql, "unsafe">): Promise<string[]> {

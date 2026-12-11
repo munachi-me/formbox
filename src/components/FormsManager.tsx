@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import type { Form, FormStatus } from "@/db/schema";
 import {
   Button,
+  ButtonLink,
   Checkbox,
   ConfirmDialog,
   EmptyState,
@@ -418,7 +419,12 @@ export function FormsManager({ initial }: { initial: Item[] }) {
         eyebrow="Workspace / Forms"
         title="Forms"
         description="Create, publish, and keep track of everything you collect."
-        actions={<NewFormButton />}
+        actions={
+          <>
+            <ButtonLink href="/dashboard/templates" variant="outline">From template</ButtonLink>
+            <NewFormButton />
+          </>
+        }
       />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">

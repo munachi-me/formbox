@@ -39,7 +39,10 @@ const NAV = [
   },
   {
     group: "Account",
-    items: [{ href: "/dashboard/settings", label: "Settings", icon: Settings }],
+    items: [
+      { href: "/dashboard/plan", label: "Plan & usage", icon: CreditCard },
+      { href: "/dashboard/settings", label: "Settings", icon: Settings },
+    ],
   },
 ];
 
@@ -231,7 +234,7 @@ export function DashboardShell({
               <p className="text-[11px] font-semibold capitalize text-ink">
                 {usage?.plan ?? "Free"} plan
               </p>
-              <Badge tone="brand">Launch</Badge>
+              <Badge tone="brand">Active</Badge>
             </div>
             {usage && (
               <div className="mt-2.5 space-y-2">

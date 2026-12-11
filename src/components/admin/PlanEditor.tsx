@@ -102,7 +102,7 @@ export function PlanEditor({
                 id={`${id}-${key}`}
                 type="number"
                 min="0"
-                max="1000000000"
+                max="1000000000000"
                 required
                 value={l[key]}
                 onChange={(e) => setL({ ...l, [key]: Number(e.target.value) })}

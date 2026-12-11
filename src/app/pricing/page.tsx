@@ -59,8 +59,8 @@ export default async function Pricing() {
               </span>
             </h1>
             <p className="mx-auto mt-4 max-w-lg text-[14px] leading-7 text-muted">
-              Start free and stay free during launch. Every limit below is enforced by the server
-              and visible in your workspace.
+              Start on Free. Pro and Business are defined and enforced, but checkout is not
+              available yet. Every limit below is visible in your workspace.
             </p>
           </div>
         </Section>
@@ -108,7 +108,7 @@ export default async function Pricing() {
                     <Td className="text-[12.5px] text-muted">{label}</Td>
                     {ordered.map((plan) => (
                       <Td key={plan.id} align="center" className="font-medium tabular-nums">
-                        {plan.limits[key as keyof typeof plan.limits]}
+                        {plan.limits[key as keyof typeof plan.limits].toLocaleString("en-US")}
                       </Td>
                     ))}
                   </tr>
@@ -117,7 +117,7 @@ export default async function Pricing() {
                   <Td className="text-[12.5px] text-muted">Tracked cover storage</Td>
                   {ordered.map((plan) => (
                     <Td key={plan.id} align="center" className="font-medium tabular-nums">
-                      {Math.round(plan.limits.storageBytes / 1048576)} MB
+                      {Math.round(plan.limits.storageBytes / 1048576).toLocaleString("en-US")} MB
                     </Td>
                   ))}
                 </tr>

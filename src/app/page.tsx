@@ -2,7 +2,7 @@ import Link from "next/link";
 import { db } from "@/db/client";
 import { plans } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
-import { TEMPLATES } from "@/lib/templates";
+import { getPublicTemplates } from "@/lib/template-library";
 import { Footer, Navbar } from "@/components/Chrome";
 import {
   BuilderMock,
@@ -22,18 +22,30 @@ import {
   ArrowRight,
   Briefcase,
   CalendarDays,
+  Check,
   ClipboardList,
   GraduationCap,
-  Mail,
-  MessageSquare,
-  ShoppingBag,
+  HeartHandshake,
+  HeartPulse,
+  LayoutTemplate,
   Sparkles,
-  Star,
+  Users,
+  type LucideIcon,
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
-const TEMPLATE_ICONS = [Mail, CalendarDays, MessageSquare, Briefcase, GraduationCap, ClipboardList, Star, ShoppingBag];
+const TEMPLATE_ICONS: Record<string, LucideIcon> = {
+  GraduationCap,
+  Briefcase,
+  CalendarDays,
+  ClipboardList,
+  Users,
+  HeartHandshake,
+  HeartPulse,
+  Sparkles,
+  LayoutTemplate,
+};
 
 const FAQ = [
   {
@@ -55,8 +67,14 @@ const FAQ = [
 ];
 
 export default async function Home() {
-  const user = await getCurrentUser();
-  const definitions = await db.select().from(plans);
+  const [user, definitions, templates] = await Promise.all([
+    getCurrentUser(),
+    db.select().from(plans),
+    getPublicTemplates(),
+  ]);
+  const popularTemplates = [...templates]
+    .sort((a, b) => Number(b.featured) - Number(a.featured) || b.useCount - a.useCount)
+    .slice(0, 4);
 
   return (
     <>
@@ -93,7 +111,7 @@ export default async function Home() {
                 </ButtonLink>
               </div>
               <p className="mt-4 text-[11.5px] text-faint">
-                Free during launch · No credit card · 12 question types
+                Free plan available · No credit card · 12 question types
               </p>
             </div>
 
@@ -136,23 +154,72 @@ export default async function Home() {
           </div>
         </Section>
 
+        {/* Benefits */}
+        <Section className="pb-20">
+          <SectionHeading
+            eyebrow="Built for the work"
+            title="One tool for individuals and teams."
+            description="Start with a personal project or standardise a process across a team. The same careful workflow scales with you."
+          />
+          <div className="mt-8 grid gap-3 lg:grid-cols-2">
+            <div className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-strong dark:text-brand">For individuals</p>
+              <h3 className="mt-2 text-[20px] font-semibold tracking-[-0.02em] text-ink">Collect what you need, without the clutter.</h3>
+              <ul className="mt-4 space-y-2.5 text-[12.5px] leading-5 text-muted">
+                {[
+                  "Contact forms, RSVPs, feedback, and personal projects.",
+                  "A clean public form that works on every screen.",
+                  "Responses, CSV export, and basic analytics in one place.",
+                ].map((item) => (
+                  <li key={item} className="flex gap-2.5">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-strong" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+              <ButtonLink href={user ? "/dashboard" : "/register"} variant="outline" className="mt-5">
+                Start free <ArrowRight className="h-3.5 w-3.5" />
+              </ButtonLink>
+            </div>
+            <div className="rounded-2xl border border-line bg-surface p-6 shadow-xs">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-strong dark:text-brand">For businesses</p>
+              <h3 className="mt-2 text-[20px] font-semibold tracking-[-0.02em] text-ink">A reliable intake layer for your team.</h3>
+              <ul className="mt-4 space-y-2.5 text-[12.5px] leading-5 text-muted">
+                {[
+                  "Customer feedback, hiring, research, and internal requests.",
+                  "Structured templates keep every submission consistent.",
+                  "Publish, close, and manage responses with server-enforced limits.",
+                ].map((item) => (
+                  <li key={item} className="flex gap-2.5">
+                    <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-strong" />
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+              <ButtonLink href="/features" variant="outline" className="mt-5">
+                See what is included <ArrowRight className="h-3.5 w-3.5" />
+              </ButtonLink>
+            </div>
+          </div>
+        </Section>
+
         {/* Templates */}
         <Section className="pb-20">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <SectionHeading
               eyebrow="Template library"
               title="A head start for every idea."
-              description="Eight real, editable starting points. Pick one and make it yours."
+              description={`${templates.length} real, editable starting points across ${new Set(templates.map((template) => template.category)).size} categories. Pick one and make it yours.`}
             />
             <MiniLink href="/templates">See all templates</MiniLink>
           </div>
           <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {TEMPLATES.slice(0, 4).map((template, index) => {
-              const Icon = TEMPLATE_ICONS[index] ?? ClipboardList;
+            {popularTemplates.map((template) => {
+              const Icon = TEMPLATE_ICONS[template.icon] ?? LayoutTemplate;
               return (
                 <Link
                   key={template.id}
-                  href="/templates"
+                  href={`/templates/${template.slug}`}
                   className="lift group flex flex-col rounded-xl border border-line bg-surface p-4 shadow-xs"
                 >
                   <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink">

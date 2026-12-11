@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { count, eq } from "drizzle-orm";
+import { db } from "@/db/client";
+import { contactMessages } from "@/db/schema";
 import { monthStart, usageFor } from "@/lib/usage";
 import { adminData } from "@/lib/admin-data";
 import { DashboardTrends } from "@/components/DashboardTrends";
@@ -22,13 +25,18 @@ import {
   CreditCard,
   Files,
   HardDrive,
+  Inbox,
   MessageSquare,
   Users,
 } from "lucide-react";
 
 export default async function AdminOverview() {
   const { members, allForms, allResponses, events } = await adminData();
-  const usage = await Promise.all(members.map((member) => usageFor(member.id)));
+  const [[messageTotal], [messageNew], usage] = await Promise.all([
+    db.select({ n: count() }).from(contactMessages),
+    db.select({ n: count() }).from(contactMessages).where(eq(contactMessages.status, "new")),
+    Promise.all(members.map((member) => usageFor(member.id))),
+  ]);
 
   const byPlan = (id: string) => members.filter((m) => m.planId === id).length;
   const active = members.filter((m) => !m.suspendedAt).length;
@@ -109,7 +117,7 @@ export default async function AdminOverview() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <StatCard
           label="Members"
           value={members.length}
@@ -135,6 +143,14 @@ export default async function AdminOverview() {
           icon={<AlertTriangle className="h-3.5 w-3.5" />}
           detail={`${near.length} approaching a limit`}
         />
+        <Link href="/admin/messages" className="col-span-2 rounded-xl border border-line bg-surface p-4 shadow-xs transition-colors hover:bg-subtle xl:col-span-1">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Contact inbox</p>
+            <Inbox className="h-3.5 w-3.5 text-brand" />
+          </div>
+          <p className="mt-1.5 text-[24px] font-semibold tracking-[-0.03em] text-ink">{Number(messageTotal?.n ?? 0)}</p>
+          <p className="text-[10.5px] text-muted">{Number(messageNew?.n ?? 0)} new messages</p>
+        </Link>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">

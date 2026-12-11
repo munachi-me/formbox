@@ -12,7 +12,7 @@ export function errorResponse(e: unknown) {
   if (["42P01", "42703"].includes(code)) {
     // A missing table/column is a deployment problem, not a respondent input error.
     // Avoid dumping SQL, parameters or credentials into server logs.
-    console.error("Database schema is behind application code. Apply and verify migrations 0001–0005 against the runtime database.");
+    console.error("Database schema is behind application code. Apply and verify migrations 0001–0007 against the runtime database.");
     return fail("FormBox is temporarily unavailable while its database is being updated. Please try again later.", 503);
   }
   console.error("API error", e);

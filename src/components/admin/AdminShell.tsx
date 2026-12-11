@@ -9,6 +9,7 @@ import {
   CreditCard,
   Files,
   HardDrive,
+  Inbox,
   LayoutDashboard,
   LayoutTemplate,
   LogOut,
@@ -31,7 +32,10 @@ const NAV = [
   },
   {
     group: "People",
-    items: [{ href: "/admin/members", label: "Members", icon: Users }],
+    items: [
+      { href: "/admin/members", label: "Members", icon: Users },
+      { href: "/admin/messages", label: "Messages", icon: Inbox },
+    ],
   },
   {
     group: "Content",

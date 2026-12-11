@@ -34,6 +34,6 @@ try{
  r=await req("/api/admin/plans",{cookie:admin});check(r.data.plans.find(x=>x.id==="pro").limits.monthlyResponses===1,"Admin plan configuration persists");
  console.log(`${n} plan checks passed.`);
 }finally{
- if(admin&&original)await req("/api/admin/plans",{method:"PATCH",cookie:admin,body:{id:"pro",limits:original.limits,features:original.features}});
+ if(admin&&original){const restore=await req("/api/admin/plans",{method:"PATCH",cookie:admin,body:{id:"pro",limits:original.limits,features:original.features}});if(restore.status!==200){console.error("Failed to restore Pro plan",restore.status,restore.data);process.exitCode=1}}
  if(admin&&id)await req(`/api/admin/members/${id}`,{method:"DELETE",cookie:admin});
 }

@@ -3,20 +3,39 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ArrowRight, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
+import { ArrowRight, ChevronDown, LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
 import { Logo } from "./brand";
 import { cn } from "@/lib/utils";
 
-const NAV_LINKS = [
+const NAV_LINKS: {
+  href: string;
+  label: string;
+  children?: { href: string; label: string; description: string }[];
+}[] = [
   { href: "/features", label: "Features" },
   { href: "/templates", label: "Templates" },
   { href: "/pricing", label: "Pricing" },
+  {
+    href: "/how-it-works",
+    label: "Resources",
+    children: [
+      { href: "/how-it-works", label: "How it works", description: "Build, share, and understand responses." },
+      { href: "/use-cases", label: "Use cases", description: "Templates and workflows for real teams." },
+      { href: "/faq", label: "FAQ", description: "Plans, data, limits, and account answers." },
+      { href: "/contact", label: "Contact", description: "Send a message to the FormBox team." },
+    ],
+  },
   { href: "/about", label: "About" },
 ];
 
+function navActive(pathname: string, link: (typeof NAV_LINKS)[number]) {
+  return pathname === link.href || Boolean(link.children?.some((child) => pathname === child.href));
+}
+
 export function Navbar() {
   const [open, setOpen] = React.useState(false);
+  const [resourcesOpen, setResourcesOpen] = React.useState(false);
   const [user, setUser] = React.useState<{ name: string; email: string } | null>(null);
   const pathname = usePathname();
   const router = useRouter();
@@ -45,7 +64,46 @@ export function Navbar() {
 
         <div className="hidden items-center gap-1 md:flex">
           {NAV_LINKS.map((l) => {
-            const active = pathname === l.href;
+            const active = navActive(pathname, l);
+            if (l.children) {
+              return (
+                <div key={l.href} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setResourcesOpen((value) => !value)}
+                    aria-expanded={resourcesOpen}
+                    aria-haspopup="menu"
+                    className={cn(
+                      "relative inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors",
+                      active || resourcesOpen ? "text-ink" : "text-muted hover:text-ink"
+                    )}
+                  >
+                    {l.label}
+                    <ChevronDown className={cn("h-3 w-3 transition-transform", resourcesOpen && "rotate-180")} />
+                    {active && <span className="absolute inset-x-2.5 -bottom-[11px] h-px bg-ink" />}
+                  </button>
+                  {resourcesOpen && (
+                    <>
+                      <button type="button" aria-label="Close resources menu" className="fixed inset-0 z-40 cursor-default" onClick={() => setResourcesOpen(false)} />
+                      <div className="absolute left-1/2 top-full z-50 mt-2 w-72 -translate-x-1/2 rounded-xl border border-line bg-elevated p-1.5 shadow-lg" role="menu">
+                        {l.children.map((child) => (
+                          <Link
+                            key={child.href}
+                            href={child.href}
+                            onClick={() => setResourcesOpen(false)}
+                            className="block rounded-lg px-3 py-2.5 transition-colors hover:bg-subtle"
+                            role="menuitem"
+                          >
+                            <span className="block text-[12.5px] font-medium text-ink">{child.label}</span>
+                            <span className="mt-0.5 block text-[10.5px] leading-4 text-muted">{child.description}</span>
+                          </Link>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            }
             return (
               <Link
                 key={l.href}
@@ -56,9 +114,7 @@ export function Navbar() {
                 )}
               >
                 {l.label}
-                {active && (
-                  <span className="absolute inset-x-2.5 -bottom-[11px] h-px bg-ink" />
-                )}
+                {active && <span className="absolute inset-x-2.5 -bottom-[11px] h-px bg-ink" />}
               </Link>
             );
           })}
@@ -117,17 +173,35 @@ export function Navbar() {
         <div className="animate-fade-in border-t border-line bg-surface px-4 pb-4 pt-2 md:hidden">
           <div className="flex flex-col">
             {NAV_LINKS.map((l) => (
-              <Link
-                key={l.href}
-                href={l.href}
-                onClick={() => setOpen(false)}
-                className={cn(
-                  "rounded-lg px-2.5 py-2.5 text-[13px] font-medium",
-                  pathname === l.href ? "bg-subtle text-ink" : "text-muted hover:bg-subtle hover:text-ink"
+              <React.Fragment key={l.href}>
+                <Link
+                  href={l.href}
+                  onClick={() => setOpen(false)}
+                  className={cn(
+                    "rounded-lg px-2.5 py-2.5 text-[13px] font-medium",
+                    navActive(pathname, l) ? "bg-subtle text-ink" : "text-muted hover:bg-subtle hover:text-ink"
+                  )}
+                >
+                  {l.label}
+                </Link>
+                {l.children && (
+                  <div className="mb-1 ml-2 border-l border-line pl-2">
+                    {l.children.map((child) => (
+                      <Link
+                        key={child.href}
+                        href={child.href}
+                        onClick={() => setOpen(false)}
+                        className={cn(
+                          "block rounded-lg px-2.5 py-2 text-[12px]",
+                          pathname === child.href ? "text-ink" : "text-muted hover:bg-subtle hover:text-ink"
+                        )}
+                      >
+                        {child.label}
+                      </Link>
+                    ))}
+                  </div>
                 )}
-              >
-                {l.label}
-              </Link>
+              </React.Fragment>
             ))}
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3">
@@ -183,10 +257,18 @@ const FOOTER_COLUMNS = [
     ],
   },
   {
+    title: "Resources",
+    links: [
+      { href: "/how-it-works", label: "How it works" },
+      { href: "/use-cases", label: "Use cases" },
+      { href: "/faq", label: "FAQ" },
+      { href: "/contact", label: "Contact" },
+    ],
+  },
+  {
     title: "Company",
     links: [
       { href: "/about", label: "About" },
-      { href: "/contact", label: "Contact" },
       { href: "/register", label: "Create account" },
       { href: "/login", label: "Log in" },
     ],
@@ -204,8 +286,8 @@ export function Footer() {
   return (
     <footer className="border-t border-line bg-surface">
       <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="grid gap-10 md:grid-cols-[1.6fr_1fr_1fr_1fr]">
-          <div className="max-w-xs">
+        <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr_1fr]">
+          <div className="max-w-xs sm:col-span-2 lg:col-span-1">
             <Logo />
             <p className="mt-4 text-[13px] leading-6 text-muted">
               Create. Share. Collect. Understand. Forms that feel considered — from the first
@@ -213,7 +295,7 @@ export function Footer() {
             </p>
             <div className="mt-5 inline-flex items-center gap-2 rounded-full border border-line bg-canvas px-3 py-1 text-[11px] text-muted">
               <span className="h-1.5 w-1.5 rounded-full bg-brand" />
-              Free during launch · No card required
+              Free plan available · No card required
             </div>
           </div>
           {FOOTER_COLUMNS.map((column) => (

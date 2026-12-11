@@ -3,10 +3,11 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Check, Eye, EyeOff, Sparkles, Star } from "lucide-react";
+import { ArrowRight, Check, Eye, EyeOff, LayoutTemplate, Sparkles, Star } from "lucide-react";
 import { Button, Field, Input } from "./ui";
 import { Logo } from "./brand";
 import { ThemeToggle } from "./ThemeToggle";
+import type { FormTemplate } from "@/lib/templates";
 
 const BENEFITS = [
   "All 12 question types",
@@ -15,7 +16,7 @@ const BENEFITS = [
   "CSV export included",
 ];
 
-export function AuthForm({ mode }: { mode: "login" | "register" }) {
+export function AuthForm({ mode, template }: { mode: "login" | "register"; template?: FormTemplate | null }) {
   const router = useRouter();
   const params = useSearchParams();
   const register = mode === "register";
@@ -24,11 +25,19 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [password, setPassword] = useState("");
   const [show, setShow] = useState(false);
   const [error, setError] = useState("");
+  const [copyError, setCopyError] = useState("");
   const [loading, setLoading] = useState(false);
+
+  const next = params.get("next");
+  const switchParams = new URLSearchParams();
+  if (template) switchParams.set("template", template.slug);
+  if (next) switchParams.set("next", next);
+  const switchHref = `${register ? "/login" : "/register"}${switchParams.size ? `?${switchParams.toString()}` : ""}`;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    setCopyError("");
     setLoading(true);
     try {
       const r = await fetch(`/api/auth/${mode}`, {
@@ -38,7 +47,29 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Something went wrong");
-      const next = params.get("next");
+
+      if (template) {
+        const formResponse = await fetch("/api/forms", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: template.name,
+            description: template.description,
+            templateId: template.id,
+          }),
+        });
+        const formData = await formResponse.json().catch(() => ({}));
+        if (!formResponse.ok) {
+          setCopyError(
+            `Your account is ready, but the template could not be copied: ${formData.error ?? "Unknown error"}. You can continue to your dashboard and create a form manually.`
+          );
+          return;
+        }
+        router.push(`/dashboard/forms/${formData.form.id}/builder`);
+        router.refresh();
+        return;
+      }
+
       router.push(next?.startsWith("/dashboard") ? next : "/dashboard");
       router.refresh();
     } catch (e) {
@@ -126,10 +157,27 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             </h2>
             <p className="mt-2 text-[13px] leading-6 text-muted">
               {register
-                ? "Free during launch. No credit card, no sales call."
+                ? "Free plan available. No credit card, no sales call."
                 : "Pick up exactly where you left off."}
             </p>
           </div>
+
+          {template && (
+            <div className="mb-6 rounded-xl border border-brand/25 bg-brand-soft/60 p-3.5">
+              <div className="flex items-start gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-surface text-brand-strong shadow-xs">
+                  <LayoutTemplate className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-brand-strong">Starting with</p>
+                  <p className="mt-0.5 truncate text-[12.5px] font-semibold text-ink">{template.name}</p>
+                  <p className="mt-0.5 text-[10.5px] text-muted">
+                    {template.questions.length} questions · We will copy it into your account after {register ? "sign-up" : "login"}.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
           <form onSubmit={submit} className="space-y-4">
             {register && (
@@ -193,6 +241,12 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
                 {error}
               </p>
             )}
+            {copyError && (
+              <div role="alert" className="rounded-lg border border-amber-500/25 bg-amber-500/8 px-3 py-2 text-[12px] leading-5 text-amber-800 dark:text-amber-300">
+                <p>{copyError}</p>
+                <Link href="/dashboard" className="mt-1 inline-block font-medium underline underline-offset-4">Continue to dashboard</Link>
+              </div>
+            )}
             <Button type="submit" loading={loading} size="lg" className="w-full">
               {register ? "Create free account" : "Log in"}
               <ArrowRight className="h-4 w-4" />
@@ -213,7 +267,7 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           <p className="mt-6 text-center text-[12.5px] text-muted">
             {register ? "Already have an account?" : "New to FormBox?"}{" "}
             <Link
-              href={register ? "/login" : "/register"}
+              href={switchHref}
               className="font-medium text-brand-strong underline underline-offset-4 hover:text-brand dark:text-brand"
             >
               {register ? "Log in" : "Create an account"}

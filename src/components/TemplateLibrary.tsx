@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { TEMPLATES, type FormTemplate } from "@/lib/templates";
+import type { FormTemplate } from "@/lib/templates";
+import { TEMPLATE_CATEGORIES } from "@/lib/templates";
 import { useToast } from "./Toast";
 import {
   Badge,
@@ -14,8 +15,10 @@ import {
   PageHeader,
   SearchInput,
   Segmented,
+  Select,
 } from "./ui";
 import { SelectionActionPane, type SelectionAction } from "./SelectionActionPane";
+import { TemplatePreview } from "./TemplatePreview";
 import {
   ArrowRight,
   Briefcase,
@@ -23,50 +26,68 @@ import {
   ClipboardList,
   Eye,
   GraduationCap,
-  Mail,
-  MessageSquare,
+  HeartHandshake,
+  HeartPulse,
+  LayoutTemplate,
   Plus,
-  ShoppingBag,
+  Sparkles,
   Star,
+  Users,
+  type LucideIcon,
 } from "lucide-react";
 
-const ICONS = [Mail, CalendarDays, MessageSquare, Briefcase, GraduationCap, ClipboardList, Star, ShoppingBag];
+const ICONS: Record<string, LucideIcon> = {
+  GraduationCap,
+  Briefcase,
+  CalendarDays,
+  ClipboardList,
+  Users,
+  HeartHandshake,
+  HeartPulse,
+  Sparkles,
+  LayoutTemplate,
+};
 
 export function TemplateLibrary({
-  custom = [],
+  templates,
   initialSearch = "",
 }: {
-  custom?: FormTemplate[];
+  templates: FormTemplate[];
   initialSearch?: string;
 }) {
-  const all = [...TEMPLATES, ...custom];
   const router = useRouter();
   const { toast } = useToast();
   const [preview, setPreview] = useState<FormTemplate | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [filter, setFilter] = useState("All");
+  const [sort, setSort] = useState("featured");
   const [search, setSearch] = useState(initialSearch);
 
-  const categories = ["All", ...Array.from(new Set(all.map((t) => t.category)))];
-  const visible = all.filter(
-    (t) =>
-      (filter === "All" || t.category === filter) &&
-      `${t.name} ${t.description}`.toLowerCase().includes(search.toLowerCase())
-  );
-  const selectedTemplates = all.filter((template) => selected.includes(template.id));
-  const allVisibleSelected =
-    visible.length > 0 && visible.every((template) => selected.includes(template.id));
+  const categories = ["All", ...TEMPLATE_CATEGORIES.filter((category) => templates.some((template) => template.category === category))];
+  const filtered = templates.filter((template) => {
+    const haystack = `${template.name} ${template.description} ${template.intendedUse} ${template.category}`.toLowerCase();
+    return (filter === "All" || template.category === filter) && haystack.includes(search.toLowerCase());
+  });
+  const visible = [...filtered].sort((a, b) => {
+    if (sort === "popular") return b.useCount - a.useCount || a.name.localeCompare(b.name);
+    if (sort === "newest") return new Date(b.addedAt).getTime() - new Date(a.addedAt).getTime();
+    if (sort === "az") return a.name.localeCompare(b.name);
+    return Number(b.featured) - Number(a.featured) || b.useCount - a.useCount || a.name.localeCompare(b.name);
+  });
+  const selectedTemplates = templates.filter((template) => selected.includes(template.id));
+  const allVisibleSelected = visible.length > 0 && visible.every((template) => selected.includes(template.id));
+  const featuredCount = templates.filter((template) => template.featured).length;
 
   const toggle = (id: string) =>
     setSelected((value) => (value.includes(id) ? value.filter((item) => item !== id) : [...value, id]));
 
-  const createMany = async (templates: FormTemplate[]) => {
-    if (!templates.length || busy) return;
-    setBusy(templates.length === 1 ? templates[0].id : "bulk");
+  const createMany = async (items: FormTemplate[]) => {
+    if (!items.length || busy) return;
+    setBusy(items.length === 1 ? items[0].id : "bulk");
     const created: string[] = [];
     const failed: { id: string; label: string; message: string }[] = [];
-    for (const template of templates) {
+    for (const template of items) {
       try {
         const r = await fetch("/api/forms", {
           method: "POST",
@@ -118,10 +139,7 @@ export function TemplateLibrary({
   if (selectedTemplates.length) {
     paneActions.push({
       key: "use",
-      label:
-        selectedTemplates.length === 1
-          ? "Use template"
-          : `Use ${selectedTemplates.length} templates`,
+      label: selectedTemplates.length === 1 ? "Use template" : `Use ${selectedTemplates.length} templates`,
       icon: <Plus className="h-3.5 w-3.5" />,
       onSelect: () => createMany(selectedTemplates),
     });
@@ -132,7 +150,7 @@ export function TemplateLibrary({
       <PageHeader
         eyebrow="Workspace / Templates"
         title="Templates"
-        description="A head start on your next form. Every template is fully editable."
+        description={`${templates.length} ready-to-edit forms across ${categories.length - 1} categories. Start with a proven structure, then make it yours.`}
         actions={
           <ButtonLink href="/dashboard/forms" variant="outline">
             Back to forms
@@ -140,18 +158,52 @@ export function TemplateLibrary({
         }
       />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <Segmented
-          value={filter}
-          onChange={setFilter}
-          options={categories.map((category) => ({ value: category, label: category }))}
-        />
-        <SearchInput
-          value={search}
-          onChange={setSearch}
-          placeholder="Search templates…"
-          className="w-full sm:w-56"
-        />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-line bg-surface p-4 shadow-xs">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Library</p>
+          <p className="mt-1 text-[22px] font-semibold tracking-[-0.03em] text-ink">{templates.length}</p>
+          <p className="text-[11px] text-muted">published templates</p>
+        </div>
+        <div className="rounded-xl border border-line bg-surface p-4 shadow-xs">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Categories</p>
+          <p className="mt-1 text-[22px] font-semibold tracking-[-0.03em] text-ink">{categories.length - 1}</p>
+          <p className="text-[11px] text-muted">use cases covered</p>
+        </div>
+        <div className="rounded-xl border border-line bg-surface p-4 shadow-xs">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-faint">Featured</p>
+          <p className="mt-1 flex items-center gap-1.5 text-[22px] font-semibold tracking-[-0.03em] text-ink">
+            {featuredCount} <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+          </p>
+          <p className="text-[11px] text-muted">editor picks</p>
+        </div>
+      </div>
+
+      <div className="space-y-3 rounded-xl border border-line bg-surface p-3 shadow-xs sm:p-4">
+        <div className="flex flex-col gap-3">
+          <div className="-mx-1 overflow-x-auto px-1 pb-1">
+            <Segmented
+              value={filter}
+              onChange={setFilter}
+              options={categories.map((category) => ({ value: category, label: category }))}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <SearchInput
+              value={search}
+              onChange={setSearch}
+              placeholder="Search templates…"
+              className="min-w-0 flex-1 sm:max-w-sm"
+            />
+            <div className="w-[128px] shrink-0">
+              <Select value={sort} onChange={(e) => setSort(e.target.value)} className="h-9 w-full text-[12px]">
+                <option value="featured">Featured</option>
+                <option value="popular">Popular</option>
+                <option value="newest">Newest</option>
+                <option value="az">A–Z</option>
+              </Select>
+            </div>
+          </div>
+        </div>
       </div>
 
       {visible.length === 0 ? (
@@ -173,7 +225,7 @@ export function TemplateLibrary({
         />
       ) : (
         <>
-          <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-muted">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-muted">
             <label className="inline-flex cursor-pointer items-center gap-2">
               <Checkbox
                 aria-label="Select all visible templates"
@@ -194,49 +246,52 @@ export function TemplateLibrary({
           </div>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {visible.map((template) => {
-            const Icon = ICONS[TEMPLATES.indexOf(template) % ICONS.length] ?? ClipboardList;
-            const isCustom = custom.some((c) => c.id === template.id);
-            return (
-              <article
-                key={template.id}
-                className="lift flex flex-col rounded-xl border border-line bg-surface p-5 shadow-xs"
-              >
-                <div className="flex items-start justify-between">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-soft text-brand-strong">
-                    <Icon className="h-4 w-4" />
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <Checkbox
-                      aria-label={`Select ${template.name}`}
-                      checked={selected.includes(template.id)}
-                      onChange={() => toggle(template.id)}
-                    />
-                    {isCustom && <Badge tone="brand">Custom</Badge>}
-                    <Badge tone="outline">{template.questions.length} questions</Badge>
+              const Icon = ICONS[template.icon] ?? LayoutTemplate;
+              return (
+                <article
+                  key={template.id}
+                  className="lift group flex flex-col rounded-xl border border-line bg-surface p-4 shadow-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-soft text-brand-strong">
+                      <Icon className="h-4 w-4" />
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <Checkbox
+                        aria-label={`Select ${template.name}`}
+                        checked={selected.includes(template.id)}
+                        onChange={() => toggle(template.id)}
+                      />
+                      {template.featured && <Badge tone="warning">Featured</Badge>}
+                      <Badge tone="outline">{template.questions.length} Q</Badge>
+                    </div>
                   </div>
-                </div>
-                <p className="mt-5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-faint">
-                  {template.category}
-                </p>
-                <h2 className="mt-1 text-[14px] font-semibold tracking-[-0.01em] text-ink">
-                  {template.name}
-                </h2>
-                <p className="mt-1.5 flex-1 text-[12px] leading-6 text-muted">{template.description}</p>
-                <div className="mt-5 flex gap-2 border-t border-line pt-4">
-                  <Button size="sm" variant="outline" className="flex-1" onClick={() => setPreview(template)}>
-                    <Eye className="h-3.5 w-3.5" /> Preview
-                  </Button>
-                  <Button
-                    size="sm"
-                    className="flex-1"
-                    loading={busy === template.id}
-                    onClick={() => createMany([template])}
-                  >
-                    <Plus className="h-3.5 w-3.5" /> Use
-                  </Button>
-                </div>
-              </article>
-            );
+                  <p className="mt-4 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-faint">
+                    {template.category}
+                  </p>
+                  <h2 className="mt-1 text-[14px] font-semibold tracking-[-0.01em] text-ink">
+                    {template.name}
+                  </h2>
+                  <p className="mt-1.5 flex-1 text-[12px] leading-6 text-muted">{template.description}</p>
+                  <div className="mt-3 flex items-center gap-3 text-[10.5px] text-faint">
+                    <span>{template.questions.length} questions</span>
+                    {template.useCount > 0 && <span>{template.useCount} uses</span>}
+                  </div>
+                  <div className="mt-4 flex gap-2 border-t border-line pt-3">
+                    <Button size="sm" variant="outline" className="flex-1" onClick={() => setPreview(template)}>
+                      <Eye className="h-3.5 w-3.5" /> Preview
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="flex-1"
+                      loading={busy === template.id}
+                      onClick={() => createMany([template])}
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Use
+                    </Button>
+                  </div>
+                </article>
+              );
             })}
           </div>
         </>
@@ -255,7 +310,7 @@ export function TemplateLibrary({
         onClose={() => setPreview(null)}
         title={preview?.name ?? "Template"}
         description={preview?.description}
-        size="lg"
+        size="xl"
         footer={
           <>
             <Button variant="outline" onClick={() => setPreview(null)}>
@@ -267,25 +322,13 @@ export function TemplateLibrary({
           </>
         }
       >
-        <div className="space-y-2">
-          {preview?.questions.map((q, i) => (
-            <div key={i} className="rounded-lg border border-line bg-surface p-3">
-              <div className="flex items-start justify-between gap-3">
-                <p className="text-[12.5px] font-medium text-ink">
-                  <span className="mr-1.5 font-mono text-[10px] text-faint">
-                    {String(i + 1).padStart(2, "0")}
-                  </span>
-                  {q.title}
-                  {q.required && <span className="ml-1 text-danger">*</span>}
-                </p>
-                <Badge tone="neutral">{q.type.replaceAll("_", " ")}</Badge>
-              </div>
-              {q.options.length > 0 && (
-                <p className="mt-1.5 pl-7 text-[11px] leading-5 text-muted">{q.options.join(" · ")}</p>
-              )}
-            </div>
-          ))}
-        </div>
+        {preview && (
+          <TemplatePreview
+            title={preview.name}
+            description={preview.description}
+            questions={preview.questions}
+          />
+        )}
       </Modal>
     </div>
   );

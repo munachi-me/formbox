@@ -18,10 +18,10 @@ export async function usageFor(userId:string){
 export async function lockedUsage(tx:Parameters<Parameters<typeof db.transaction>[0]>[0], ownerId:string){
  const [account]=await tx.select({planId:users.planId}).from(users).where(eq(users.id,ownerId)).for("update");
  if(!account) throw new Error("Account not found");
- const [plan]=await tx.select({limits:plans.limits}).from(plans).where(eq(plans.id,account.planId));
+ const [plan]=await tx.select({limits:plans.limits,features:plans.features}).from(plans).where(eq(plans.id,account.planId));
  if(!plan) throw new Error("Account plan not configured");
  const [f]=await tx.select({total:sql<number>`count(*)::int`,published:sql<number>`count(*) filter (where ${forms.status} = 'published')::int`}).from(forms).where(eq(forms.ownerId,ownerId));
  const [r]=await tx.select({total:sql<number>`count(*)::int`,monthly:sql<number>`count(*) filter (where ${responses.submittedAt} >= ${monthStart().toISOString()}::timestamptz and ${responses.submittedAt} < ${nextMonth().toISOString()}::timestamptz)::int`}).from(responses).innerJoin(forms,eq(forms.id,responses.formId)).where(eq(forms.ownerId,ownerId));
- return {limits:plan.limits,forms:f.total,published:f.published,monthly:r.monthly,total:r.total};
+ return {limits:plan.limits,features:plan.features,forms:f.total,published:f.published,monthly:r.monthly,total:r.total};
 }
 export function limitError(label:string,current:number,limit:number){return `${label} limit reached (${current}/${limit}). See /pricing for available plans; subscriptions are coming soon.`;}

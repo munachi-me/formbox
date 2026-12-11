@@ -321,7 +321,7 @@ export function CtaBand() {
           <span className="font-serif italic font-normal">question</span>.
         </h2>
         <p className="mt-3 text-[13px] leading-6 text-brand-contrast/65">
-          Build your first form in minutes. Free during launch, no credit card required.
+          Build your first form in minutes. Free plan available, no credit card required.
         </p>
         <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
           <ButtonLink href="/register" size="lg" className="bg-brand-contrast text-ink hover:bg-brand-contrast/90">
@@ -344,14 +344,14 @@ export function CtaBand() {
 
 const PLAN_LABELS: Record<string, { tagline: string; featured?: boolean }> = {
   free: { tagline: "Create and share forms with essential insights." },
-  pro: { tagline: "More room for independent creators.", featured: true },
-  business: { tagline: "Built for future team workflows." },
+  pro: { tagline: "For creators who need more room.", featured: true },
+  business: { tagline: "Built for high-volume teams." },
 };
 
 const PLAN_FEATURES: Record<string, string[]> = {
   free: ["All 12 question types", "Public share links", "Response analytics", "CSV export"],
-  pro: ["Everything in Free", "More forms and responses", "Higher question limits", "Advanced analytics"],
-  business: ["Everything in Pro", "Team-ready capacity", "Priority entitlements", "Custom themes"],
+  pro: ["Everything in Free", "More forms and responses", "Higher question limits", "Larger cover storage"],
+  business: ["Everything in Pro", "Team-ready capacity", "Priority entitlements", "Largest cover storage"],
 };
 
 export function PricingGrid({
@@ -385,7 +385,7 @@ export function PricingGrid({
           >
             {meta.featured && (
               <span className="absolute -top-2.5 left-5 rounded-full bg-brand px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-brand-contrast">
-                Most complete
+                Recommended
               </span>
             )}
             <div className="flex items-center justify-between">
@@ -440,11 +440,13 @@ export function PricingGrid({
                   ["Questions per form", plan.limits.questions],
                   ["Responses / month", plan.limits.monthlyResponses],
                   ["Stored responses", plan.limits.storedResponses],
-                  ["Cover storage", `${Math.round(plan.limits.storageBytes / 1048576)} MB`],
+                  ["Cover storage", `${Math.round(plan.limits.storageBytes / 1048576).toLocaleString("en-US")} MB`],
                 ].map(([label, value]) => (
                   <div key={label as string} className="flex items-center justify-between gap-3">
                     <dt className="text-muted">{label}</dt>
-                    <dd className="font-medium tabular-nums text-ink">{value}</dd>
+                    <dd className="font-medium tabular-nums text-ink">
+                      {typeof value === "number" ? value.toLocaleString("en-US") : value}
+                    </dd>
                   </div>
                 ))}
               </dl>
@@ -466,7 +468,7 @@ export const TRUST_POINTS = [
   { icon: Users, label: "Built for creators and small teams" },
   { icon: Zap, label: "Autosave in the builder" },
   { icon: FileText, label: "CSV export included" },
-  { icon: Star, label: "8 ready-made templates" },
+  { icon: Star, label: "70 ready-made templates" },
 ];
 
 export function TrustRow() {

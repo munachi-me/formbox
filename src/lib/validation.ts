@@ -93,6 +93,14 @@ export const submitResponseSchema = z.object({
     .or(z.literal("")),
 });
 
+export const contactSchema = z.object({
+  name: z.string().trim().min(2, "Enter your name").max(100),
+  email: z.string().trim().email("Enter a valid email address").max(160),
+  subject: z.string().trim().min(3, "Enter a subject").max(160),
+  message: z.string().trim().min(20, "Please add a little more detail").max(4000),
+  website: z.string().max(0).optional().or(z.literal("")),
+});
+
 export const updateProfileSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
 });

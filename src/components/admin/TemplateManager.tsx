@@ -23,6 +23,7 @@ import {
   Tr,
 } from "@/components/ui";
 import { SelectionActionPane, type SelectionAction } from "@/components/SelectionActionPane";
+import { TemplatePreview } from "@/components/TemplatePreview";
 import { useToast } from "@/components/Toast";
 import { formatDate } from "@/lib/utils";
 import {
@@ -35,6 +36,8 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Star,
+  StarOff,
   Trash2,
 } from "lucide-react";
 
@@ -51,11 +54,15 @@ const EXAMPLE = JSON.stringify(
 
 export function TemplateManager({ initial }: { initial: Template[] }) {
   const [edit, setEdit] = useState<Template | "new" | null>(null);
+  const [preview, setPreview] = useState<Template | null>(null);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("General");
+  const [intendedUse, setIntendedUse] = useState("");
+  const [featured, setFeatured] = useState(false);
   const [status, setStatus] = useState("draft");
   const [questions, setQuestions] = useState(EXAMPLE);
+  const [settingsJson, setSettingsJson] = useState("{}");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -68,8 +75,11 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
     setTitle(template === "new" ? "" : template.title);
     setDescription(template === "new" ? "" : template.description);
     setCategory(template === "new" ? "General" : template.category);
+    setIntendedUse(template === "new" ? "" : template.intendedUse);
+    setFeatured(template === "new" ? false : template.featured);
     setStatus(template === "new" ? "draft" : template.status);
     setQuestions(template === "new" ? EXAMPLE : JSON.stringify(template.questions, null, 2));
+    setSettingsJson(template === "new" ? "{}" : JSON.stringify(template.settings, null, 2));
     setError("");
   }
 
@@ -78,11 +88,21 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
     setError("");
     try {
       const parsed = JSON.parse(questions);
+      const parsedSettings = JSON.parse(settingsJson);
       const path = edit === "new" ? "/api/admin/templates" : `/api/admin/templates/${edit?.id}`;
       const r = await fetch(path, {
         method: edit === "new" ? "POST" : "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, description, category, status, questions: parsed }),
+        body: JSON.stringify({
+          title,
+          description,
+          category,
+          intendedUse,
+          featured,
+          status,
+          settings: parsedSettings,
+          questions: parsed,
+        }),
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error);
@@ -96,7 +116,7 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
     }
   }
 
-  type TemplateAction = "publish" | "unpublish" | "archive" | "restore" | "duplicate" | "delete";
+  type TemplateAction = "publish" | "unpublish" | "archive" | "restore" | "feature" | "unfeature" | "duplicate" | "delete";
 
   async function actMany(ids: string[], action: TemplateAction) {
     if (busy || !ids.length) return;
@@ -109,14 +129,18 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
         action === "duplicate" ? "POST" : action === "delete" ? "DELETE" : "PATCH";
       const body =
         method === "PATCH"
-          ? {
-              status:
-                action === "publish"
-                  ? "published"
-                  : action === "archive"
-                    ? "archived"
-                    : "draft",
-            }
+          ? action === "feature"
+            ? { featured: true }
+            : action === "unfeature"
+              ? { featured: false }
+              : {
+                  status:
+                    action === "publish"
+                      ? "published"
+                      : action === "archive"
+                        ? "archived"
+                        : "draft",
+                }
           : undefined;
       try {
         const r = await fetch(`/api/admin/templates/${id}`, {
@@ -148,9 +172,13 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
               ? "archived"
               : action === "restore"
                 ? "restored"
-                : action === "duplicate"
-                  ? "duplicated"
-                  : "deleted";
+                : action === "feature"
+                  ? "featured"
+                  : action === "unfeature"
+                    ? "unfeatured"
+                    : action === "duplicate"
+                      ? "duplicated"
+                      : "deleted";
       toast(`${done} template${done === 1 ? "" : "s"} ${verb}`);
       router.refresh();
     }
@@ -173,9 +201,15 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
     const template = selectedTemplates[0];
     paneActions.push(
       {
-        key: "edit",
-        label: "Edit / preview",
+        key: "preview",
+        label: "Preview",
         icon: <Eye className="h-3.5 w-3.5" />,
+        onSelect: () => setPreview(template),
+      },
+      {
+        key: "edit",
+        label: "Edit",
+        icon: <Pencil className="h-3.5 w-3.5" />,
         onSelect: () => open(template),
       },
       {
@@ -183,7 +217,20 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
         label: "Duplicate",
         icon: <Copy className="h-3.5 w-3.5" />,
         onSelect: () => actMany([template.id], "duplicate"),
-      }
+      },
+      template.featured
+        ? {
+            key: "unfeature",
+            label: "Unfeature",
+            icon: <StarOff className="h-3.5 w-3.5" />,
+            onSelect: () => actMany([template.id], "unfeature"),
+          }
+        : {
+            key: "feature",
+            label: "Feature",
+            icon: <Star className="h-3.5 w-3.5" />,
+            onSelect: () => actMany([template.id], "feature"),
+          }
     );
     if (template.status === "published") {
       paneActions.push({
@@ -229,6 +276,22 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
       icon: <Copy className="h-3.5 w-3.5" />,
       onSelect: () => actMany(selected, "duplicate"),
     });
+    if (selectedTemplates.some((template) => !template.featured)) {
+      paneActions.push({
+        key: "feature",
+        label: "Feature",
+        icon: <Star className="h-3.5 w-3.5" />,
+        onSelect: () => actMany(selected, "feature"),
+      });
+    }
+    if (selectedTemplates.some((template) => template.featured)) {
+      paneActions.push({
+        key: "unfeature",
+        label: "Unfeature",
+        icon: <StarOff className="h-3.5 w-3.5" />,
+        onSelect: () => actMany(selected, "unfeature"),
+      });
+    }
     if (selectedTemplates.some((template) => template.status !== "published")) {
       paneActions.push({
         key: "publish",
@@ -275,7 +338,7 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
       <PageHeader
         eyebrow="Platform / Templates"
         title="Templates"
-        description="Published custom templates appear in the member library. Built-in templates are code-managed."
+        description="Manage the public template catalogue, including featured placement and publishing status."
         actions={
           <Button onClick={() => open("new")}>
             <Plus className="h-4 w-4" /> Create template
@@ -316,7 +379,10 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
                     />
                   </Td>
                   <Td>
-                    <span className="block max-w-[240px] truncate font-medium text-ink">{template.title}</span>
+                    <span className="flex items-center gap-1.5">
+                      {template.featured && <Star className="h-3 w-3 shrink-0 fill-amber-400 text-amber-500" />}
+                      <span className="block max-w-[240px] truncate font-medium text-ink">{template.title}</span>
+                    </span>
                     <span className="block max-w-[240px] truncate text-[10px] text-faint">
                       {template.description || "No description"}
                     </span>
@@ -329,7 +395,11 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
                     <RowMenu
                       label={`Actions for ${template.title}`}
                       items={[
-                        { label: "Edit / preview", icon: <Pencil className="h-3.5 w-3.5" />, onSelect: () => open(template) },
+                        { label: "Preview", icon: <Eye className="h-3.5 w-3.5" />, onSelect: () => setPreview(template) },
+                        { label: "Edit", icon: <Pencil className="h-3.5 w-3.5" />, onSelect: () => open(template) },
+                        template.featured
+                          ? { label: "Unfeature", icon: <StarOff className="h-3.5 w-3.5" />, onSelect: () => actMany([template.id], "unfeature") }
+                          : { label: "Feature", icon: <Star className="h-3.5 w-3.5" />, onSelect: () => actMany([template.id], "feature") },
                         { label: "Duplicate", icon: <Copy className="h-3.5 w-3.5" />, onSelect: () => actMany([template.id], "duplicate") },
                         {
                           label: template.status === "published" ? "Unpublish" : template.status === "archived" ? "Restore" : "Publish",
@@ -405,6 +475,9 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
           <Field label="Description" htmlFor="tpl-desc">
             <Textarea id="tpl-desc" value={description} onChange={(e) => setDescription(e.target.value)} className="min-h-[70px]" />
           </Field>
+          <Field label="Intended use" htmlFor="tpl-use" hint="Shown on the public template detail page.">
+            <Textarea id="tpl-use" value={intendedUse} onChange={(e) => setIntendedUse(e.target.value)} className="min-h-[56px]" />
+          </Field>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Category" htmlFor="tpl-category">
               <Input id="tpl-category" value={category} onChange={(e) => setCategory(e.target.value)} />
@@ -417,6 +490,10 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
               </Select>
             </Field>
           </div>
+          <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas/50 px-3 py-2.5 text-[12px] text-ink">
+            <Checkbox checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
+            Feature this template in the public gallery
+          </label>
           <Field
             label="Question structure (JSON)"
             htmlFor="tpl-questions"
@@ -429,8 +506,44 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
               onChange={(e) => setQuestions(e.target.value)}
             />
           </Field>
+          <Field
+            label="Form settings (JSON)"
+            htmlFor="tpl-settings"
+            hint="Optional. Merged with the default form settings when a member uses this template."
+          >
+            <Textarea
+              id="tpl-settings"
+              className="min-h-24 font-mono text-[11px]"
+              value={settingsJson}
+              onChange={(e) => setSettingsJson(e.target.value)}
+            />
+          </Field>
           {error && <p className="text-[11.5px] text-danger">{error}</p>}
         </div>
+      </Modal>
+
+      <Modal
+        open={!!preview}
+        onClose={() => setPreview(null)}
+        title={preview?.title ?? "Template preview"}
+        description="A preview of the actual form members will receive."
+        size="xl"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setPreview(null)}>Close</Button>
+            {preview?.status === "published" && preview.slug && (
+              <Button onClick={() => window.open(`/templates/${preview.slug}`, "_blank")}>Open public page</Button>
+            )}
+          </>
+        }
+      >
+        {preview && (
+          <TemplatePreview
+            title={preview.title}
+            description={preview.description}
+            questions={preview.questions}
+          />
+        )}
       </Modal>
 
       <SelectionActionPane

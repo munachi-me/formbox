@@ -258,6 +258,26 @@ body {
     transform: translateY(0) scale(1);
   }
 }
+@keyframes selection-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes selection-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+}
 @keyframes shimmer {
   0% {
     background-position: -400px 0;
@@ -289,6 +309,12 @@ body {
 }
 .animate-toast-in {
   animation: toast-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-selection-in {
+  animation: selection-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-selection-out {
+  animation: selection-out 0.16s ease both;
 }
 .animate-pulse-ring {
   animation: pulse-ring 2.4s infinite;

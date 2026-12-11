@@ -40,6 +40,7 @@ export default async function ActivityLog() {
           ],
         }))}
         filters={{ label: "results", values: ["success", "failure", "denied"] }}
+        selectable={false}
       />
     </div>
   );

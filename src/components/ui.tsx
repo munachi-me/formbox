@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import {
   Check,
@@ -753,46 +754,85 @@ export function RowMenu({
   }[];
 }) {
   const [open, setOpen] = React.useState(false);
+  const [position, setPosition] = React.useState<{ top: number; left: number } | null>(null);
+  const triggerRef = React.useRef<HTMLSpanElement>(null);
+  const width = 192;
+
+  const toggle = () => {
+    if (open) {
+      setOpen(false);
+      return;
+    }
+    const rect = triggerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const estimatedHeight = Math.min(360, items.length * 34 + 14);
+    let top = rect.bottom + 6;
+    if (top + estimatedHeight > window.innerHeight - 8) {
+      top = Math.max(8, rect.top - estimatedHeight - 6);
+    }
+    let left = align === "right" ? rect.right - width : rect.left;
+    left = Math.max(8, Math.min(left, window.innerWidth - width - 8));
+    setPosition({ top, left });
+    setOpen(true);
+  };
+
+  React.useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [open]);
+
   return (
-    <div className="relative">
-      <IconButton label={label} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
-        <MoreHorizontal className="h-4 w-4" />
-      </IconButton>
-      {open && (
-        <>
-          <button
-            className="fixed inset-0 z-40 cursor-default"
-            aria-label="Close menu"
-            onClick={() => setOpen(false)}
-          />
-          <div
-            className={cn(
-              "absolute top-full z-50 mt-1 w-48 rounded-xl border border-line bg-elevated p-1 shadow-lg",
-              align === "right" ? "right-0" : "left-0"
-            )}
-          >
-            {items.map((item) => (
-              <React.Fragment key={item.label}>
-                {item.separator && <div className="my-1 h-px bg-line" />}
-                <button
-                  onClick={() => {
-                    setOpen(false);
-                    item.onSelect();
-                  }}
-                  className={cn(
-                    "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-subtle",
-                    item.destructive ? "text-danger" : "text-ink"
-                  )}
-                >
-                  {item.icon && <span className="text-current opacity-70">{item.icon}</span>}
-                  {item.label}
-                </button>
-              </React.Fragment>
-            ))}
-          </div>
-        </>
-      )}
-    </div>
+    <>
+      <span ref={triggerRef} className="inline-flex">
+        <IconButton label={label} aria-expanded={open} aria-haspopup="menu" onClick={toggle}>
+          <MoreHorizontal className="h-4 w-4" />
+        </IconButton>
+      </span>
+      {open &&
+        position &&
+        createPortal(
+          <>
+            <button
+              className="fixed inset-0 z-[74] cursor-default"
+              aria-label="Close menu"
+              onClick={() => setOpen(false)}
+            />
+            <div
+              role="menu"
+              aria-label={label}
+              style={{ top: position.top, left: position.left, width }}
+              className="animate-scale-in fixed z-[75] max-h-[min(360px,calc(100vh-16px))] overflow-y-auto rounded-xl border border-line bg-elevated p-1 shadow-lg"
+            >
+              {items.map((item, index) => (
+                <React.Fragment key={`${item.label}-${index}`}>
+                  {item.separator && <div className="my-1 h-px bg-line" />}
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      setOpen(false);
+                      item.onSelect();
+                    }}
+                    className={cn(
+                      "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-subtle",
+                      item.destructive ? "text-danger" : "text-ink"
+                    )}
+                  >
+                    {item.icon && <span className="text-current opacity-70">{item.icon}</span>}
+                    {item.label}
+                  </button>
+                </React.Fragment>
+              ))}
+            </div>
+          </>,
+          document.body
+        )}
+    </>
   );
 }
 

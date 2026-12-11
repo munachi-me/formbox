@@ -8,12 +8,14 @@ import {
   Badge,
   Button,
   ButtonLink,
+  Checkbox,
   EmptyState,
   Modal,
   PageHeader,
   SearchInput,
   Segmented,
 } from "./ui";
+import { SelectionActionPane, type SelectionAction } from "./SelectionActionPane";
 import {
   ArrowRight,
   Briefcase,
@@ -42,6 +44,7 @@ export function TemplateLibrary({
   const { toast } = useToast();
   const [preview, setPreview] = useState<FormTemplate | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
   const [filter, setFilter] = useState("All");
   const [search, setSearch] = useState(initialSearch);
 
@@ -51,27 +54,78 @@ export function TemplateLibrary({
       (filter === "All" || t.category === filter) &&
       `${t.name} ${t.description}`.toLowerCase().includes(search.toLowerCase())
   );
+  const selectedTemplates = all.filter((template) => selected.includes(template.id));
+  const allVisibleSelected =
+    visible.length > 0 && visible.every((template) => selected.includes(template.id));
 
-  const create = async (template: FormTemplate) => {
-    setBusy(template.id);
-    try {
-      const r = await fetch("/api/forms", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: template.name,
-          description: template.description,
-          templateId: template.id,
-        }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error);
-      router.push(`/dashboard/forms/${d.form.id}/builder`);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not create form", "error");
-      setBusy(null);
+  const toggle = (id: string) =>
+    setSelected((value) => (value.includes(id) ? value.filter((item) => item !== id) : [...value, id]));
+
+  const createMany = async (templates: FormTemplate[]) => {
+    if (!templates.length || busy) return;
+    setBusy(templates.length === 1 ? templates[0].id : "bulk");
+    const created: string[] = [];
+    const failed: { id: string; label: string; message: string }[] = [];
+    for (const template of templates) {
+      try {
+        const r = await fetch("/api/forms", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            title: template.name,
+            description: template.description,
+            templateId: template.id,
+          }),
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error ?? "Could not create form");
+        created.push(data.form.id);
+      } catch (e) {
+        failed.push({
+          id: template.id,
+          label: template.name,
+          message: e instanceof Error ? e.message : "Could not create form",
+        });
+      }
+    }
+    setBusy(null);
+    setSelected(failed.map((item) => item.id));
+    if (created.length === 1) {
+      toast("Form created from template");
+      router.push(`/dashboard/forms/${created[0]}/builder`);
+    } else if (created.length > 1) {
+      toast(`${created.length} forms created from templates`);
+      router.push("/dashboard/forms");
+    }
+    if (failed.length) {
+      const names = failed.slice(0, 2).map((item) => `${item.label} (${item.message})`).join("; ");
+      toast(
+        `${failed.length} template${failed.length === 1 ? "" : "s"} failed${created.length ? `, ${created.length} created` : ""}: ${names}${failed.length > 2 ? ` +${failed.length - 2} more` : ""}`,
+        "error"
+      );
     }
   };
+
+  const paneActions: SelectionAction[] = [];
+  if (selectedTemplates.length === 1) {
+    paneActions.push({
+      key: "preview",
+      label: "Preview",
+      icon: <Eye className="h-3.5 w-3.5" />,
+      onSelect: () => setPreview(selectedTemplates[0]),
+    });
+  }
+  if (selectedTemplates.length) {
+    paneActions.push({
+      key: "use",
+      label:
+        selectedTemplates.length === 1
+          ? "Use template"
+          : `Use ${selectedTemplates.length} templates`,
+      icon: <Plus className="h-3.5 w-3.5" />,
+      onSelect: () => createMany(selectedTemplates),
+    });
+  }
 
   return (
     <div className="space-y-5">
@@ -118,8 +172,28 @@ export function TemplateLibrary({
           }
         />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {visible.map((template) => {
+        <>
+          <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-muted">
+            <label className="inline-flex cursor-pointer items-center gap-2">
+              <Checkbox
+                aria-label="Select all visible templates"
+                checked={allVisibleSelected}
+                onChange={(e) =>
+                  setSelected(
+                    e.target.checked
+                      ? [...new Set([...selected, ...visible.map((template) => template.id)])]
+                      : selected.filter((id) => !visible.some((template) => template.id === id))
+                  )
+                }
+              />
+              Select page
+            </label>
+            <span className="tabular-nums text-faint">
+              {visible.length} template{visible.length === 1 ? "" : "s"}
+            </span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {visible.map((template) => {
             const Icon = ICONS[TEMPLATES.indexOf(template) % ICONS.length] ?? ClipboardList;
             const isCustom = custom.some((c) => c.id === template.id);
             return (
@@ -132,6 +206,11 @@ export function TemplateLibrary({
                     <Icon className="h-4 w-4" />
                   </span>
                   <div className="flex items-center gap-1.5">
+                    <Checkbox
+                      aria-label={`Select ${template.name}`}
+                      checked={selected.includes(template.id)}
+                      onChange={() => toggle(template.id)}
+                    />
                     {isCustom && <Badge tone="brand">Custom</Badge>}
                     <Badge tone="outline">{template.questions.length} questions</Badge>
                   </div>
@@ -151,16 +230,25 @@ export function TemplateLibrary({
                     size="sm"
                     className="flex-1"
                     loading={busy === template.id}
-                    onClick={() => create(template)}
+                    onClick={() => createMany([template])}
                   >
                     <Plus className="h-3.5 w-3.5" /> Use
                   </Button>
                 </div>
               </article>
             );
-          })}
-        </div>
+            })}
+          </div>
+        </>
       )}
+
+      <SelectionActionPane
+        count={selected.length}
+        actions={paneActions}
+        onClear={() => setSelected([])}
+        busy={busy !== null}
+        label={selected.length === 1 ? "template selected" : "templates selected"}
+      />
 
       <Modal
         open={!!preview}
@@ -173,7 +261,7 @@ export function TemplateLibrary({
             <Button variant="outline" onClick={() => setPreview(null)}>
               Close
             </Button>
-            <Button loading={busy === preview?.id} onClick={() => preview && create(preview)}>
+            <Button loading={busy === preview?.id} onClick={() => preview && createMany([preview])}>
               Use this template <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           </>

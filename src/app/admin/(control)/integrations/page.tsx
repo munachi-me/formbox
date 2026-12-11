@@ -24,7 +24,7 @@ export default async function Integrations() {
       configured: flags.database,
       description: "PostgreSQL connection used for every account, form, response, and audit record.",
       env: ["DATABASE_URL", "DATABASE_URL_POOLED"],
-      note: flags.database ? "Connected" : "Using the local development database",
+      note: flags.database ? "Connection configured" : "Using the local development database",
     },
     {
       key: "authentication",
@@ -60,7 +60,7 @@ export default async function Integrations() {
       configured: flags.aiGateway,
       description: "Powers form generation and writing suggestions in the builder.",
       env: ["NEON_AI_GATEWAY_BASE_URL", "NEON_AI_GATEWAY_TOKEN"],
-      note: flags.aiGateway ? "Gateway reachable" : "AI features hidden",
+      note: flags.aiGateway ? "Credentials configured" : "AI features hidden",
     },
     {
       key: "realtime",
@@ -69,11 +69,11 @@ export default async function Integrations() {
       configured: flags.realtime,
       description: "Optional realtime channel for live response updates.",
       env: ["NEON_REALTIME_URL", "NEON_REALTIME_SECRET"],
-      note: flags.realtime ? "Channel configured" : "Optional — not configured",
+      note: flags.realtime ? "Credentials configured" : "Optional — not configured",
     },
   ];
 
-  const connected = services.filter((s) => s.configured).length;
+  const configuredCount = services.filter((s) => s.configured).length;
 
   return (
     <div className="space-y-5">
@@ -84,9 +84,9 @@ export default async function Integrations() {
       />
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard label="Configured services" value={connected} icon={<Plug className="h-3.5 w-3.5" />} detail={`of ${services.length} detected`} tone="brand" />
-        <StatCard label="Object storage" value={flags.objectStorage ? "On" : "Off"} icon={<Cloud className="h-3.5 w-3.5" />} detail={flags.objectStorage ? "Covers enabled" : "Covers disabled"} />
-        <StatCard label="AI gateway" value={flags.aiGateway ? "On" : "Off"} icon={<BrainCircuit className="h-3.5 w-3.5" />} detail={flags.aiGateway ? "AI tools enabled" : "AI tools hidden"} />
+        <StatCard label="Configured services" value={configuredCount} icon={<Plug className="h-3.5 w-3.5" />} detail={`of ${services.length} detected`} tone="brand" />
+        <StatCard label="Object storage" value={flags.objectStorage ? "On" : "Off"} icon={<Cloud className="h-3.5 w-3.5" />} detail={flags.objectStorage ? "Credentials configured" : "Covers disabled"} />
+        <StatCard label="AI gateway" value={flags.aiGateway ? "On" : "Off"} icon={<BrainCircuit className="h-3.5 w-3.5" />} detail={flags.aiGateway ? "Credentials configured" : "AI tools hidden"} />
         <StatCard label="Runtime" value={process.env.NODE_ENV === "production" ? "Production" : "Development"} icon={<Server className="h-3.5 w-3.5" />} detail={env.PORT ? `Port ${env.PORT}` : "Default port"} />
       </div>
 
@@ -104,7 +104,7 @@ export default async function Integrations() {
                 </div>
               </div>
               <Badge tone={service.configured ? "success" : "neutral"} dot>
-                {service.configured ? "Connected" : "Off"}
+                {service.configured ? "Configured" : "Off"}
               </Badge>
             </div>
             <div className="mt-3 flex flex-wrap gap-1">

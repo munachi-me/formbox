@@ -5,3 +5,6 @@ node_modules/
 
 tsconfig.tsbuildinfo
 .neon
+
+# Local-only environment files
+form.env.local

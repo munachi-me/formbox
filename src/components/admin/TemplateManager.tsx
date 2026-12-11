@@ -6,6 +6,7 @@ import type { managedTemplates } from "@/db/schema";
 import {
   Badge,
   Button,
+  Checkbox,
   ConfirmDialog,
   EmptyState,
   Field,
@@ -21,9 +22,21 @@ import {
   Th,
   Tr,
 } from "@/components/ui";
+import { SelectionActionPane, type SelectionAction } from "@/components/SelectionActionPane";
 import { useToast } from "@/components/Toast";
 import { formatDate } from "@/lib/utils";
-import { LayoutTemplate, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  Archive,
+  Copy,
+  Eye,
+  EyeOff,
+  Globe2,
+  LayoutTemplate,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 
 type Template = typeof managedTemplates.$inferSelect;
 
@@ -45,7 +58,8 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
   const [questions, setQuestions] = useState(EXAMPLE);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState<Template | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [confirm, setConfirm] = useState<Template[] | null>(null);
   const router = useRouter();
   const { toast } = useToast();
 
@@ -82,24 +96,178 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
     }
   }
 
-  async function action(template: Template, method: "PATCH" | "POST" | "DELETE", body?: object) {
+  type TemplateAction = "publish" | "unpublish" | "archive" | "restore" | "duplicate" | "delete";
+
+  async function actMany(ids: string[], action: TemplateAction) {
+    if (busy || !ids.length) return;
     setBusy(true);
-    try {
-      const r = await fetch(`/api/admin/templates/${template.id}`, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        ...(body ? { body: JSON.stringify(body) } : {}),
-      });
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error);
-      toast("Template updated");
-      setConfirm(null);
-      router.refresh();
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Action failed", "error");
-    } finally {
-      setBusy(false);
+    let done = 0;
+    const failed: { id: string; label: string; message: string }[] = [];
+    for (const id of ids) {
+      const template = initial.find((item) => item.id === id);
+      const method =
+        action === "duplicate" ? "POST" : action === "delete" ? "DELETE" : "PATCH";
+      const body =
+        method === "PATCH"
+          ? {
+              status:
+                action === "publish"
+                  ? "published"
+                  : action === "archive"
+                    ? "archived"
+                    : "draft",
+            }
+          : undefined;
+      try {
+        const r = await fetch(`/api/admin/templates/${id}`, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error ?? "Action failed");
+        done++;
+      } catch (e) {
+        failed.push({
+          id,
+          label: template?.title ?? id.slice(0, 8),
+          message: e instanceof Error ? e.message : "Action failed",
+        });
+      }
     }
+    setBusy(false);
+    setConfirm(null);
+    setSelected(failed.map((item) => item.id));
+    if (done) {
+      const verb =
+        action === "publish"
+          ? "published"
+          : action === "unpublish"
+            ? "unpublished"
+            : action === "archive"
+              ? "archived"
+              : action === "restore"
+                ? "restored"
+                : action === "duplicate"
+                  ? "duplicated"
+                  : "deleted";
+      toast(`${done} template${done === 1 ? "" : "s"} ${verb}`);
+      router.refresh();
+    }
+    if (failed.length) {
+      const names = failed.slice(0, 2).map((item) => `${item.label} (${item.message})`).join("; ");
+      toast(
+        `${failed.length} template${failed.length === 1 ? "" : "s"} failed${done ? `, ${done} succeeded` : ""}: ${names}${failed.length > 2 ? ` +${failed.length - 2} more` : ""}`,
+        "error"
+      );
+    }
+  }
+
+  const selectedTemplates = initial.filter((template) => selected.includes(template.id));
+  const allSelected = initial.length > 0 && initial.every((template) => selected.includes(template.id));
+  const toggle = (id: string) =>
+    setSelected((value) => (value.includes(id) ? value.filter((item) => item !== id) : [...value, id]));
+  const paneActions: SelectionAction[] = [];
+
+  if (selectedTemplates.length === 1) {
+    const template = selectedTemplates[0];
+    paneActions.push(
+      {
+        key: "edit",
+        label: "Edit / preview",
+        icon: <Eye className="h-3.5 w-3.5" />,
+        onSelect: () => open(template),
+      },
+      {
+        key: "duplicate",
+        label: "Duplicate",
+        icon: <Copy className="h-3.5 w-3.5" />,
+        onSelect: () => actMany([template.id], "duplicate"),
+      }
+    );
+    if (template.status === "published") {
+      paneActions.push({
+        key: "unpublish",
+        label: "Unpublish",
+        icon: <EyeOff className="h-3.5 w-3.5" />,
+        onSelect: () => actMany([template.id], "unpublish"),
+      });
+    } else if (template.status === "archived") {
+      paneActions.push({
+        key: "restore",
+        label: "Restore",
+        icon: <RotateCcw className="h-3.5 w-3.5" />,
+        onSelect: () => actMany([template.id], "restore"),
+      });
+    } else {
+      paneActions.push({
+        key: "publish",
+        label: "Publish",
+        icon: <Globe2 className="h-3.5 w-3.5" />,
+        onSelect: () => actMany([template.id], "publish"),
+      });
+    }
+    if (template.status !== "archived") {
+      paneActions.push({
+        key: "archive",
+        label: "Archive",
+        icon: <Archive className="h-3.5 w-3.5" />,
+        onSelect: () => actMany([template.id], "archive"),
+      });
+    }
+    paneActions.push({
+      key: "delete",
+      label: "Delete",
+      icon: <Trash2 className="h-3.5 w-3.5" />,
+      destructive: true,
+      onSelect: () => setConfirm([template]),
+    });
+  } else if (selectedTemplates.length > 1) {
+    paneActions.push({
+      key: "duplicate",
+      label: "Duplicate",
+      icon: <Copy className="h-3.5 w-3.5" />,
+      onSelect: () => actMany(selected, "duplicate"),
+    });
+    if (selectedTemplates.some((template) => template.status !== "published")) {
+      paneActions.push({
+        key: "publish",
+        label: "Publish",
+        icon: <Globe2 className="h-3.5 w-3.5" />,
+        onSelect: () => actMany(selected, "publish"),
+      });
+    }
+    if (selectedTemplates.some((template) => template.status === "published")) {
+      paneActions.push({
+        key: "unpublish",
+        label: "Unpublish",
+        icon: <EyeOff className="h-3.5 w-3.5" />,
+        onSelect: () => actMany(selected, "unpublish"),
+      });
+    }
+    if (selectedTemplates.some((template) => template.status !== "archived")) {
+      paneActions.push({
+        key: "archive",
+        label: "Archive",
+        icon: <Archive className="h-3.5 w-3.5" />,
+        onSelect: () => actMany(selected, "archive"),
+      });
+    }
+    if (selectedTemplates.some((template) => template.status === "archived")) {
+      paneActions.push({
+        key: "restore",
+        label: "Restore",
+        icon: <RotateCcw className="h-3.5 w-3.5" />,
+        onSelect: () => actMany(selected, "restore"),
+      });
+    }
+    paneActions.push({
+      key: "delete",
+      label: "Delete",
+      icon: <Trash2 className="h-3.5 w-3.5" />,
+      destructive: true,
+      onSelect: () => setConfirm(selectedTemplates),
+    });
   }
 
   return (
@@ -117,9 +285,18 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
 
       <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
         {initial.length ? (
-          <Table minWidth="min-w-[700px]">
+          <Table minWidth="min-w-[740px]">
             <thead>
               <tr>
+                <Th className="w-10">
+                  <Checkbox
+                    aria-label="Select all templates"
+                    checked={allSelected}
+                    onChange={(e) =>
+                      setSelected(e.target.checked ? initial.map((template) => template.id) : [])
+                    }
+                  />
+                </Th>
                 <Th>Title</Th>
                 <Th>Category</Th>
                 <Th>Status</Th>
@@ -131,6 +308,13 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
             <tbody>
               {initial.map((template) => (
                 <Tr key={template.id}>
+                  <Td>
+                    <Checkbox
+                      aria-label={`Select ${template.title}`}
+                      checked={selected.includes(template.id)}
+                      onChange={() => toggle(template.id)}
+                    />
+                  </Td>
                   <Td>
                     <span className="block max-w-[240px] truncate font-medium text-ink">{template.title}</span>
                     <span className="block max-w-[240px] truncate text-[10px] text-faint">
@@ -146,19 +330,40 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
                       label={`Actions for ${template.title}`}
                       items={[
                         { label: "Edit / preview", icon: <Pencil className="h-3.5 w-3.5" />, onSelect: () => open(template) },
-                        { label: "Duplicate", icon: <Plus className="h-3.5 w-3.5" />, onSelect: () => action(template, "POST") },
+                        { label: "Duplicate", icon: <Copy className="h-3.5 w-3.5" />, onSelect: () => actMany([template.id], "duplicate") },
                         {
-                          label: template.status === "published" ? "Unpublish" : "Publish",
+                          label: template.status === "published" ? "Unpublish" : template.status === "archived" ? "Restore" : "Publish",
+                          icon:
+                            template.status === "published" ? (
+                              <EyeOff className="h-3.5 w-3.5" />
+                            ) : template.status === "archived" ? (
+                              <RotateCcw className="h-3.5 w-3.5" />
+                            ) : (
+                              <Globe2 className="h-3.5 w-3.5" />
+                            ),
                           onSelect: () =>
-                            action(template, "PATCH", {
-                              status: template.status === "published" ? "draft" : "published",
-                            }),
+                            actMany(
+                              [template.id],
+                              template.status === "published"
+                                ? "unpublish"
+                                : template.status === "archived"
+                                  ? "restore"
+                                  : "publish"
+                            ),
                         },
-                        { label: "Archive", onSelect: () => action(template, "PATCH", { status: "archived" }) },
+                        ...(template.status !== "archived"
+                          ? [
+                              {
+                                label: "Archive",
+                                icon: <Archive className="h-3.5 w-3.5" />,
+                                onSelect: () => actMany([template.id], "archive"),
+                              },
+                            ]
+                          : []),
                         {
                           label: "Delete",
                           icon: <Trash2 className="h-3.5 w-3.5" />,
-                          onSelect: () => setConfirm(template),
+                          onSelect: () => setConfirm([template]),
                           destructive: true,
                           separator: true,
                         },
@@ -228,12 +433,20 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
         </div>
       </Modal>
 
+      <SelectionActionPane
+        count={selected.length}
+        actions={paneActions}
+        onClear={() => setSelected([])}
+        busy={busy}
+        label={selected.length === 1 ? "template selected" : "templates selected"}
+      />
+
       <ConfirmDialog
         open={!!confirm}
         onClose={() => setConfirm(null)}
-        onConfirm={() => confirm && action(confirm, "DELETE")}
-        title="Delete template?"
-        description="This removes the template from the library. Forms created from it remain intact."
+        onConfirm={() => confirm && actMany(confirm.map((template) => template.id), "delete")}
+        title={`Delete ${confirm?.length === 1 ? "this template" : `${confirm?.length ?? 0} templates`}?`}
+        description="This removes the selected templates from the library. Forms created from them remain intact."
         confirmLabel="Delete template"
         destructive
         loading={busy}

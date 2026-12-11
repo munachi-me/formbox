@@ -50,12 +50,6 @@ export default async function Members() {
           };
         })}
         filters={{ label: "status", values: ["active", "suspended"] }}
-        bulkAction={{
-          label: "Suspend",
-          method: "PATCH",
-          path: "/api/admin/members/:id",
-          body: { suspended: true },
-        }}
         actionKind="members"
       />
     </div>

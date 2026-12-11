@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { Form, QuestionType } from "@/db/schema";
 import type { DateFormatPreference } from "@/lib/preferences-shared";
-import { dateKeyInTimeZone, formatDate, shiftDateKey } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import {
   Badge,
   ButtonLink,
@@ -16,11 +16,12 @@ import {
 import {
   ArrowLeft,
   ArrowUpRight,
-  BarChart3,
-  CalendarDays,
   ChartNoAxesCombined,
+  Clock3,
+  Eye,
   MessageSquare,
   Star,
+  TrendingDown,
   TrendingUp,
 } from "lucide-react";
 import {
@@ -48,34 +49,49 @@ function typeLabel(type: QuestionType) {
   return type.replaceAll("_", " ");
 }
 
+function duration(seconds: number | null) {
+  if (seconds === null) return "—";
+  if (seconds < 60) return `${seconds}s`;
+  if (seconds < 3600) return `${Math.round(seconds / 60)}m`;
+  return `${(seconds / 3600).toFixed(1)}h`;
+}
+
 export function AnalyticsView({
   form,
   total,
+  range,
   trends,
   insights,
-  timeZone = "UTC",
   dateFormat = "medium",
+  views,
+  starts,
+  completionRate,
+  abandonmentRate,
+  averageSeconds,
+  previousTotal,
+  change,
 }: {
   form: Form;
   total: number;
+  range: string;
   trends: { date: string; count: number }[];
   insights: Insight[];
   timeZone?: string;
   dateFormat?: DateFormatPreference;
+  views: number;
+  starts: number;
+  completionRate: number | null;
+  abandonmentRate: number | null;
+  averageSeconds: number | null;
+  previousTotal: number;
+  change: number | null;
 }) {
-  const todayKey = dateKeyInTimeZone(new Date(), timeZone);
-  const days = Array.from({ length: 14 }, (_, i) => {
-    const key = shiftDateKey(todayKey, -13 + i);
-    return {
-      date: key,
-      label: formatDate(new Date(`${key}T00:00:00Z`), { timeZone: "UTC", dateFormat }),
-      count: trends.find((t) => t.date === key)?.count ?? 0,
-    };
-  });
-  const last14 = days.reduce((n, d) => n + d.count, 0);
+  const days = trends.map((trend) => ({
+    ...trend,
+    label: formatDate(new Date(`${trend.date}T00:00:00Z`), { timeZone: "UTC", dateFormat }),
+  }));
+  const rangeTotal = days.reduce((n, d) => n + d.count, 0);
   const answered = insights.reduce((n, i) => n + i.answered, 0);
-  const possible = total * Math.max(1, insights.length);
-  const completion = possible ? Math.round((answered / possible) * 100) : 0;
 
   return (
     <div className="space-y-5">
@@ -90,7 +106,7 @@ export function AnalyticsView({
           className="mt-3"
           eyebrow={`Forms / ${form.title}`}
           title="Analytics"
-          description="Insights computed from the responses you actually collected."
+          description="Insights computed from the responses and visits you actually collected."
           actions={
             <>
               <ButtonLink href={`/dashboard/forms/${form.id}/responses`} variant="outline">
@@ -104,14 +120,40 @@ export function AnalyticsView({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard label="Submissions" value={total} icon={<MessageSquare className="h-3.5 w-3.5" />} detail="All time" tone="brand" />
-        <StatCard label="Last 14 days" value={last14} icon={<CalendarDays className="h-3.5 w-3.5" />} detail="Recent activity" />
-        <StatCard label="Answer rate" value={`${completion}%`} icon={<TrendingUp className="h-3.5 w-3.5" />} detail={`${answered} answer${answered === 1 ? "" : "s"} recorded`} />
-        <StatCard label="Questions" value={insights.length} icon={<BarChart3 className="h-3.5 w-3.5" />} detail="On this form" />
+      <div className="flex items-center gap-1 rounded-lg border border-line bg-surface p-1">
+        {["7", "30", "90"].map((value) => (
+          <Link
+            key={value}
+            href={`?range=${value}`}
+            className={`rounded-md px-3 py-1.5 text-[11.5px] font-medium transition-colors ${range === value ? "bg-subtle text-ink" : "text-muted hover:text-ink"}`}
+          >
+            {value} days
+          </Link>
+        ))}
+        <span className="ml-auto px-2 text-[10.5px] text-faint">
+          {previousTotal > 0 ? `${previousTotal} in previous period` : "No previous period data"}
+        </span>
       </div>
 
-      {!total ? (
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard
+          label="Submissions"
+          value={total}
+          icon={<MessageSquare className="h-3.5 w-3.5" />}
+          detail={change === null ? `${rangeTotal} in range` : `${change >= 0 ? "+" : ""}${change}% vs previous`}
+          tone="brand"
+        />
+        <StatCard
+          label="Completion rate"
+          value={completionRate === null ? "—" : `${completionRate}%`}
+          icon={completionRate !== null && completionRate >= 50 ? <TrendingUp className="h-3.5 w-3.5" /> : <TrendingDown className="h-3.5 w-3.5" />}
+          detail={completionRate === null ? "Starts are not tracked yet" : `${abandonmentRate}% abandoned`}
+        />
+        <StatCard label="Avg. completion" value={duration(averageSeconds)} icon={<Clock3 className="h-3.5 w-3.5" />} detail={averageSeconds === null ? "Needs timed responses" : "From start to submit"} />
+        <StatCard label="Starts" value={starts} icon={<Eye className="h-3.5 w-3.5" />} detail={`${views} unique views · ${answered} answers`} />
+      </div>
+
+      {!total && !starts ? (
         <EmptyState
           icon={<ChartNoAxesCombined className="h-5 w-5" />}
           title="Insights start with a response"
@@ -132,8 +174,8 @@ export function AnalyticsView({
         <>
           <Panel
             title="Submissions over time"
-            description="Daily responses for the last 14 days"
-            actions={<Badge tone="neutral">{last14} in range</Badge>}
+            description={`Daily responses over the selected ${range}-day range`}
+            actions={<Badge tone="neutral">{rangeTotal} in range</Badge>}
           >
             <div className="h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">

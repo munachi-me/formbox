@@ -6,6 +6,7 @@ import {
   dateFormatEnum,
   formSortEnum,
   formsViewEnum,
+  conditionOperatorEnum,
 } from "@/db/schema";
 import { isValidTimeZone } from "./preferences-shared";
 
@@ -40,6 +41,8 @@ export const updateFormSchema = z.object({
   status: z.enum(formStatusEnum).optional(),
 });
 
+const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/, "Use a six-digit hex colour");
+
 export const formSettingsSchema = z.object({
   submitButtonText: z.string().trim().min(1).max(60),
   confirmationMessage: z.string().trim().min(1).max(1000),
@@ -47,6 +50,39 @@ export const formSettingsSchema = z.object({
   allowMultipleSubmissions: z.boolean(),
   closed: z.boolean(),
   responseLimit: z.number().int().min(1).max(1_000_000).nullable(),
+  logoUrl: z.string().trim().url("Enter a valid logo URL").max(1000).optional().or(z.literal("")),
+  theme: z
+    .object({
+      accentColor: hexColor.optional(),
+      backgroundColor: hexColor.optional(),
+      textColor: hexColor.optional(),
+      buttonColor: hexColor.optional(),
+      fontFamily: z.enum(["sans", "serif", "mono"]).optional(),
+      width: z.enum(["narrow", "default", "wide"]).optional(),
+      layout: z.enum(["card", "plain"]).optional(),
+    })
+    .optional(),
+  success: z
+    .object({
+      title: z.string().trim().max(120).optional(),
+      message: z.string().trim().max(1000).optional(),
+      redirectUrl: z.string().trim().url("Enter a valid redirect URL").max(1000).optional().or(z.literal("")),
+    })
+    .optional(),
+  scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional(),
+  scheduledCloseAt: z.string().datetime({ offset: true }).nullable().optional(),
+});
+
+const conditionRuleSchema = z.object({
+  questionId: z.string().uuid(),
+  operator: z.enum(conditionOperatorEnum),
+  value: z.union([z.string().max(500), z.number(), z.boolean()]).optional(),
+});
+
+const questionConditionSchema = z.object({
+  action: z.enum(["show", "hide"]),
+  logic: z.enum(["all", "any"]),
+  rules: z.array(conditionRuleSchema).max(10),
 });
 
 export const questionInputSchema = z.object({
@@ -67,13 +103,22 @@ export const questionInputSchema = z.object({
       scaleMax: z.number().int().min(2).max(10).optional(),
     })
     .default({}),
+  page: z.number().int().min(0).max(49).default(0),
+  conditional: questionConditionSchema.nullable().optional(),
   position: z.number().int().min(0),
+});
+
+export const builderPageSchema = z.object({
+  title: z.string().trim().max(120).default(""),
+  description: z.string().trim().max(500).default(""),
+  position: z.number().int().min(0).max(49),
 });
 
 export const builderSaveSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(200),
   description: z.string().trim().max(2000).default(""),
   settings: formSettingsSchema,
+  pages: z.array(builderPageSchema).min(1).max(50).optional(),
   questions: z.array(questionInputSchema).max(200),
 });
 
@@ -99,6 +144,13 @@ export const submitResponseSchema = z.object({
     .max(160)
     .optional()
     .or(z.literal("")),
+  visitorId: z.string().trim().min(8).max(80).optional(),
+  startedAt: z.string().datetime({ offset: true }).optional(),
+});
+
+export const formEventSchema = z.object({
+  visitorId: z.string().trim().min(8).max(80),
+  eventType: z.enum(["view", "start"]),
 });
 
 export const contactSchema = z.object({

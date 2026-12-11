@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { validateAnswer, csvEscape, displayAnswer } from "./answers";
 import { registerSchema, builderSaveSchema } from "./validation";
 import { defaultFormSettings, type Question } from "@/db/schema";
-const question=(type:Question["type"],required=true,options:string[]=[],settings:Question["settings"]={}):Question=>({id:"00000000-0000-4000-8000-000000000001",formId:"00000000-0000-4000-8000-000000000002",title:"Test",description:"",type,required,options,settings,position:0,createdAt:new Date(),updatedAt:new Date()});
+const question=(type:Question["type"],required=true,options:string[]=[],settings:Question["settings"]={}):Question=>({id:"00000000-0000-4000-8000-000000000001",formId:"00000000-0000-4000-8000-000000000002",title:"Test",description:"",type,required,options,settings,page:0,conditional:null,position:0,createdAt:new Date(),updatedAt:new Date()});
 describe("registration",()=>{
  it("accepts valid credentials",()=>expect(registerSchema.safeParse({name:"Jane Doe",email:"JANE@example.com",password:"secure123"}).success).toBe(true));
  it("rejects weak passwords",()=>expect(registerSchema.safeParse({name:"Jane",email:"jane@example.com",password:"password"}).success).toBe(false));
@@ -20,8 +20,8 @@ describe("answer validation",()=>{
  it("rejects non-numeric numbers",()=>expect(validateAnswer(question("number"),"12")).toContain("number"));
 });
 describe("builder input",()=>{
- it("accepts valid builder save",()=>expect(builderSaveSchema.safeParse({title:"Test",description:"",settings:defaultFormSettings,questions:[{type:"email",title:"Email",description:"",required:true,options:[],settings:{},position:0}]}).success).toBe(true));
- it("rejects unknown question type",()=>expect(builderSaveSchema.safeParse({title:"Test",settings:defaultFormSettings,questions:[{type:"secret",title:"Secret",required:true,position:0}]}).success).toBe(false));
+ it("accepts valid builder save",()=>expect(builderSaveSchema.safeParse({title:"Test",description:"",settings:defaultFormSettings,pages:[{title:"Page 1",description:"",position:0}],questions:[{type:"email",title:"Email",description:"",required:true,options:[],settings:{},page:0,conditional:null,position:0}]}).success).toBe(true));
+ it("rejects unknown question type",()=>expect(builderSaveSchema.safeParse({title:"Test",settings:defaultFormSettings,pages:[{title:"Page 1",description:"",position:0}],questions:[{type:"secret",title:"Secret",required:true,position:0}]}).success).toBe(false));
 });
 describe("CSV safety",()=>{
  it("escapes commas, quotes and newlines",()=>expect(csvEscape('a,"b"\nc')).toBe('"a,""b""\nc"'));

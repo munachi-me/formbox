@@ -1,18 +1,51 @@
 import { NextResponse } from "next/server";
-import { eq, desc, asc } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db/client";
-import { responses, answers } from "@/db/schema";
-import { ownedForm, fail, errorResponse, safeId } from "@/lib/api";
-export async function GET(req:Request,{params}:{params:Promise<{id:string}>}) {
-  const {id}=await params; if(!safeId(id)) return fail("Not found",404);
-  try { const form=await ownedForm(id); if(!form) return fail("Not found",404);
-    const url=new URL(req.url); const page=Math.max(1,Math.min(10000,Number(url.searchParams.get("page"))||1));
-    const sort=url.searchParams.get("sort")==="oldest"?"oldest":"newest";
-    const all=await db.select().from(responses).where(eq(responses.formId,id)).orderBy(sort==="oldest"?asc(responses.submittedAt):desc(responses.submittedAt));
-    const search=(url.searchParams.get("search")||"").toLowerCase();
-    const matching=search?all.filter(r=>r.id.toLowerCase().includes(search)||r.respondentEmail?.toLowerCase().includes(search)):all;
-    const paged=matching.slice((page-1)*20,page*20);
-    const as=paged.length?await db.select().from(answers):[];
-    return NextResponse.json({form, responses:paged.map(r=>({...r,answers:as.filter(a=>a.responseId===r.id)})),total:matching.length,page,pages:Math.max(1,Math.ceil(matching.length/20))});
-  } catch(e){return errorResponse(e);}
+import { responses } from "@/db/schema";
+import { ownedForm, fail, errorResponse, safeId, sameOrigin } from "@/lib/api";
+import { queryResponses, type ResponseRange, type ResponseSort } from "@/lib/responses";
+import { audit } from "@/lib/audit";
+
+const bulkDeleteSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(100) });
+
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  if (!safeId(id)) return fail("Not found", 404);
+  try {
+    const form = await ownedForm(id);
+    if (!form) return fail("Not found", 404);
+    const url = new URL(req.url);
+    const result = await queryResponses({
+      formId: id,
+      page: Number(url.searchParams.get("page")) || 1,
+      pageSize: Number(url.searchParams.get("pageSize")) || 20,
+      search: url.searchParams.get("search") ?? "",
+      sort: (url.searchParams.get("sort") as ResponseSort) || "newest",
+      range: (url.searchParams.get("range") as ResponseRange) || "all",
+      timeZone: url.searchParams.get("tz") ?? "UTC",
+    });
+    return NextResponse.json({ form, ...result }, { headers: { "Cache-Control": "private, no-store" } });
+  } catch (error) {
+    return errorResponse(error);
+  }
+}
+
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  if (!sameOrigin(req)) return fail("Invalid origin", 403);
+  const { id } = await params;
+  if (!safeId(id)) return fail("Not found", 404);
+  try {
+    const form = await ownedForm(id);
+    if (!form) return fail("Not found", 404);
+    const { ids } = bulkDeleteSchema.parse(await req.json());
+    const deleted = await db
+      .delete(responses)
+      .where(and(eq(responses.formId, id), inArray(responses.id, ids)))
+      .returning();
+    await audit("responses.bulk_deleted", "member", form.ownerId, "form", id, { count: deleted.length });
+    return NextResponse.json({ ok: true, deleted: deleted.length });
+  } catch (error) {
+    return errorResponse(error);
+  }
 }

@@ -1,10 +1,8 @@
 import { notFound } from "next/navigation";
-import { eq, desc } from "drizzle-orm";
-import { db } from "@/db/client";
-import { responses, answers } from "@/db/schema";
 import { ownedForm, safeId } from "@/lib/api";
 import { getCurrentUser } from "@/lib/auth";
 import { getUserPreferences } from "@/lib/preferences";
+import { queryResponses } from "@/lib/responses";
 import { ResponsesManager } from "@/components/ResponsesManager";
 
 export default async function ResponsesPage({ params }: { params: Promise<{ id: string }> }) {
@@ -15,9 +13,19 @@ export default async function ResponsesPage({ params }: { params: Promise<{ id: 
   const user = await getCurrentUser();
   if (!user) notFound();
   const preferences = await getUserPreferences(user.id);
-  const rs = await db.select().from(responses).where(eq(responses.formId, id)).orderBy(desc(responses.submittedAt));
-  const as = await db.select().from(answers);
-  return <ResponsesManager form={form} timeZone={preferences.timezone} dateFormat={preferences.dateFormat} initial={rs.map(r => ({ ...r, answers: as.filter(a => a.responseId === r.id) }))} />;
+  const result = await queryResponses({ formId: id, page: 1, pageSize: 20, timeZone: preferences.timezone });
+  return (
+    <ResponsesManager
+      form={form}
+      timeZone={preferences.timezone}
+      dateFormat={preferences.dateFormat}
+      initial={result.responses}
+      initialTotal={result.total}
+      initialPage={result.page}
+      initialPages={result.pages}
+      initialStats={result.stats}
+    />
+  );
 }
 
 export const metadata = { title: "Responses" };

@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import type { Form, Question, QuestionType, FormSettings } from "@/db/schema";
-import { questionTypeEnum } from "@/db/schema";
+import type { Form, FormPage, Question, QuestionType, FormSettings, ConditionOperator } from "@/db/schema";
+import { conditionOperatorEnum, questionTypeEnum } from "@/db/schema";
 import {
   Alert,
   Badge,
@@ -26,6 +26,7 @@ import {
   Calendar,
   Check,
   ChevronDown,
+  Code2,
   ChevronUp,
   CircleDot,
   Copy,
@@ -39,6 +40,7 @@ import {
   Mail,
   PanelRightOpen,
   Phone,
+  Plug,
   Plus,
   Save,
   Settings2,
@@ -92,8 +94,10 @@ const PALETTE: { group: string; types: QuestionType[] }[] = [
 
 type DraftQuestion = Pick<
   Question,
-  "type" | "title" | "description" | "required" | "options" | "settings" | "position"
+  "type" | "title" | "description" | "required" | "options" | "settings" | "position" | "page" | "conditional"
 > & { id?: string; key: string };
+
+type DraftPage = Pick<FormPage, "title" | "description" | "position"> & { key: string };
 
 const toDraft = (q: Question): DraftQuestion => ({
   id: q.id,
@@ -104,6 +108,8 @@ const toDraft = (q: Question): DraftQuestion => ({
   required: q.required,
   options: q.options,
   settings: q.settings,
+  page: q.page,
+  conditional: q.conditional,
   position: q.position,
 });
 
@@ -199,18 +205,29 @@ function QuestionPreview({ q }: { q: DraftQuestion }) {
 export function Builder({
   initialForm,
   initialQuestions,
+  initialPages,
   storageAvailable = false,
   questionLimit = 15,
 }: {
   questionLimit?: number;
   initialForm: Form;
   initialQuestions: Question[];
+  initialPages: FormPage[];
   storageAvailable?: boolean;
 }) {
   const router = useRouter();
   const { toast } = useToast();
   const [form, setForm] = useState(initialForm);
   const [questions, setQuestions] = useState<DraftQuestion[]>(initialQuestions.map(toDraft));
+  const [pages, setPages] = useState<DraftPage[]>(
+    (initialPages.length ? initialPages : [{ id: "default", formId: initialForm.id, title: "", description: "", position: 0, createdAt: new Date(), updatedAt: new Date() }]).map((page) => ({
+      key: page.id,
+      title: page.title,
+      description: page.description,
+      position: page.position,
+    }))
+  );
+  const [activePage, setActivePage] = useState(0);
   const [selected, setSelected] = useState<string | null>(initialQuestions[0]?.id ?? null);
   const [tab, setTab] = useState<"question" | "form">("question");
   const [status, setStatus] = useState<"saved" | "unsaved" | "saving" | "error">("saved");
@@ -220,12 +237,12 @@ export function Builder({
   const [drag, setDrag] = useState<string | null>(null);
 
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const latest = useRef({ form, questions });
+  const latest = useRef({ form, questions, pages });
   const saving = useRef(false);
   const dirty = useRef(false);
   const mounted = useRef(true);
 
-  latest.current = { form, questions };
+  latest.current = { form, questions, pages };
 
   const save = useCallback(async () => {
     if (saving.current) {
@@ -237,7 +254,7 @@ export function Builder({
     dirty.current = false;
     setStatus("saving");
     try {
-      const { form: f, questions: qs } = latest.current;
+      const { form: f, questions: qs, pages: ps } = latest.current;
       const r = await fetch(`/api/forms/${f.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -245,6 +262,7 @@ export function Builder({
           title: f.title || "Untitled form",
           description: f.description,
           settings: f.settings,
+          pages: ps.map((page, i) => ({ title: page.title, description: page.description, position: i })),
           questions: qs.map((q, i) => ({
             id: q.id,
             type: q.type,
@@ -253,6 +271,8 @@ export function Builder({
             required: q.required,
             options: q.options.filter(Boolean),
             settings: q.settings,
+            page: q.page,
+            conditional: q.conditional ?? null,
             position: i,
           })),
         }),
@@ -310,8 +330,90 @@ export function Builder({
     setForm((x) => ({ ...x, settings: { ...x.settings, ...patch } }));
     mark();
   };
+  const updateTheme = (patch: NonNullable<FormSettings["theme"]>) => {
+    setForm((x) => ({ ...x, settings: { ...x.settings, theme: { ...x.settings.theme, ...patch } } }));
+    mark();
+  };
+  const updateSuccess = (patch: NonNullable<FormSettings["success"]>) => {
+    setForm((x) => ({ ...x, settings: { ...x.settings, success: { ...x.settings.success, ...patch } } }));
+    mark();
+  };
   const updateQuestion = (key: string, patch: Partial<DraftQuestion>) => {
     setQuestions((x) => x.map((q) => (q.key === key ? { ...q, ...patch } : q)));
+    mark();
+  };
+  const updatePage = (index: number, patch: Partial<DraftPage>) => {
+    setPages((current) => current.map((page, i) => (i === index ? { ...page, ...patch } : page)));
+    mark();
+  };
+
+  const addPage = () => {
+    if (pages.length >= 50) {
+      toast("A form can have at most 50 pages.", "error");
+      return;
+    }
+    const next = pages.length;
+    setPages((current) => [...current, { key: crypto.randomUUID(), title: `Section ${next + 1}`, description: "", position: next }]);
+    setActivePage(next);
+    setSelected(null);
+    setTab("form");
+    setPanel(true);
+    mark();
+  };
+
+  const movePage = (index: number, direction: number) => {
+    const target = index + direction;
+    if (target < 0 || target >= pages.length) return;
+    setPages((current) => {
+      const next = [...current];
+      [next[index], next[target]] = [next[target], next[index]];
+      return next;
+    });
+    setQuestions((current) => current.map((question) => {
+      if (question.page === index) return { ...question, page: target };
+      if (question.page === target) return { ...question, page: index };
+      return question;
+    }));
+    setActivePage(target);
+    mark();
+  };
+
+  const duplicatePage = (index: number) => {
+    if (pages.length >= 50) {
+      toast("A form can have at most 50 pages.", "error");
+      return;
+    }
+    const source = pages[index];
+    const clones = questions
+      .filter((question) => question.page === index)
+      .map((question) => ({
+        ...question,
+        id: undefined,
+        key: crypto.randomUUID(),
+        options: [...question.options],
+        settings: { ...question.settings },
+        conditional: question.conditional ? { ...question.conditional, rules: question.conditional.rules.map((rule) => ({ ...rule })) } : null,
+      }));
+    setPages((current) => [...current.slice(0, index + 1), { ...source, key: crypto.randomUUID(), title: source.title ? `${source.title} copy` : `Section ${index + 2}` }, ...current.slice(index + 1)]);
+    setQuestions((current) => {
+      const shifted = current.map((question) => (question.page > index ? { ...question, page: question.page + 1 } : question));
+      const insertAt = shifted.reduce((last, question, i) => (question.page === index ? i + 1 : last), 0);
+      return [...shifted.slice(0, insertAt), ...clones, ...shifted.slice(insertAt)];
+    });
+    setActivePage(index + 1);
+    mark();
+  };
+
+  const deletePage = (index: number) => {
+    if (pages.length === 1) {
+      toast("A form needs at least one page.", "error");
+      return;
+    }
+    setPages((current) => current.filter((_, i) => i !== index).map((page, i) => ({ ...page, position: i })));
+    setQuestions((current) => current
+      .filter((question) => question.page !== index)
+      .map((question) => (question.page > index ? { ...question, page: question.page - 1 } : question)));
+    setActivePage(Math.max(0, index > 0 ? index - 1 : 0));
     mark();
   };
 
@@ -330,9 +432,14 @@ export function Builder({
       options: OPTION_TYPES.has(type) ? ["Option 1", "Option 2"] : [],
       settings:
         type === "rating" ? { maxRating: 5 } : type === "linear_scale" ? { scaleMin: 1, scaleMax: 5 } : {},
+      page: activePage,
+      conditional: null,
       position: questions.length,
     };
-    setQuestions((x) => [...x, q]);
+    setQuestions((x) => {
+      const insertAt = x.reduce((last, question, index) => (question.page === activePage ? index + 1 : last), 0);
+      return [...x.slice(0, insertAt), q, ...x.slice(insertAt)];
+    });
     setSelected(key);
     setTab("question");
     setAddOpen(false);
@@ -342,7 +449,14 @@ export function Builder({
   };
 
   const remove = (key: string) => {
-    setQuestions((x) => x.filter((q) => q.key !== key));
+    const target = questions.find((question) => question.key === key);
+    setQuestions((x) => x
+      .filter((q) => q.key !== key)
+      .map((q) => {
+        if (!target?.id || !q.conditional) return q;
+        const rules = q.conditional.rules.filter((rule) => rule.questionId !== target.id);
+        return { ...q, conditional: rules.length ? { ...q.conditional, rules } : null };
+      }));
     if (selected === key) setSelected(null);
     mark();
   };
@@ -362,16 +476,22 @@ export function Builder({
     };
     setQuestions((x) => [...x.slice(0, index + 1), clone, ...x.slice(index + 1)]);
     setSelected(clone.key);
+    setActivePage(clone.page);
     mark();
   };
 
   const move = (key: string, dir: number) => {
     setQuestions((x) => {
       const arr = [...x];
-      const i = arr.findIndex((q) => q.key === key);
-      const n = i + dir;
-      if (n < 0 || n >= arr.length) return x;
-      [arr[i], arr[n]] = [arr[n], arr[i]];
+      const index = arr.findIndex((q) => q.key === key);
+      if (index < 0) return x;
+      const page = arr[index].page;
+      const pageIndexes = arr.map((q, i) => (q.page === page ? i : -1)).filter((i) => i >= 0);
+      const position = pageIndexes.indexOf(index);
+      const targetPosition = position + dir;
+      if (targetPosition < 0 || targetPosition >= pageIndexes.length) return x;
+      const target = pageIndexes[targetPosition];
+      [arr[index], arr[target]] = [arr[target], arr[index]];
       return arr;
     });
     mark();
@@ -468,6 +588,12 @@ export function Builder({
             <Eye className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Preview</span>
           </Button>
+          <Link href={`/dashboard/forms/${form.id}/integrations`} aria-label="Integrations" title="Integrations" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-subtle hover:text-ink">
+            <Plug className="h-4 w-4" />
+          </Link>
+          <Link href={`/dashboard/forms/${form.id}/embed`} aria-label="Embed form" title="Embed form" className="flex h-8 w-8 items-center justify-center rounded-lg text-muted transition-colors hover:bg-subtle hover:text-ink">
+            <Code2 className="h-4 w-4" />
+          </Link>
           {form.status === "published" && (
             <IconButton label="Copy public link" onClick={copyLink}>
               <Link2 className="h-4 w-4" />
@@ -587,124 +713,171 @@ export function Builder({
               </div>
             </div>
 
-            <div className="mt-3 space-y-2.5">
-              {questions.map((q, index) => {
-                const Icon = ICONS[q.type];
-                const isSelected = selected === q.key;
+            <div className="mt-3 space-y-4">
+              {pages.map((page, pageIndex) => {
+                const pageQuestions = questions.filter((question) => question.page === pageIndex);
                 return (
-                  <div
-                    key={q.key}
-                    id={`q-${q.key}`}
-                    draggable
-                    onDragStart={(e) => {
-                      setDrag(q.key);
-                      e.dataTransfer.effectAllowed = "move";
-                    }}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      if (drag && drag !== q.key) {
-                        const arr = [...questions];
-                        const from = arr.findIndex((x) => x.key === drag);
-                        const to = arr.findIndex((x) => x.key === q.key);
-                        arr.splice(to, 0, arr.splice(from, 1)[0]);
-                        setQuestions(arr);
-                        mark();
-                      }
-                      setDrag(null);
-                    }}
-                    onDragEnd={() => setDrag(null)}
-                    onClick={() => {
-                      setSelected(q.key);
-                      setTab("question");
-                      setPanel(true);
-                    }}
+                  <section
+                    key={page.key}
+                    onClick={() => setActivePage(pageIndex)}
                     className={cn(
-                      "group cursor-pointer rounded-xl border bg-surface p-4 shadow-xs transition-all sm:p-5",
-                      isSelected
-                        ? "border-brand/50 ring-2 ring-brand/10"
-                        : "border-line hover:border-line-strong",
-                      drag === q.key && "opacity-40"
+                      "rounded-xl border bg-surface/70 p-3 transition-colors sm:p-4",
+                      activePage === pageIndex ? "border-brand/40" : "border-line"
                     )}
                   >
-                    <div className="flex items-start gap-2.5">
-                      <GripVertical className="mt-1 h-4 w-4 shrink-0 cursor-grab text-faint/60" />
+                    <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="font-mono text-[9.5px] text-faint">
-                              {String(index + 1).padStart(2, "0")}
-                            </span>
-                            <Badge tone="neutral" className="gap-1">
-                              <Icon className="h-2.5 w-2.5" />
-                              {LABELS[q.type]}
-                            </Badge>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-                            <IconButton
-                              label="Move up"
-                              className="h-6 w-6"
-                              disabled={index === 0}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                move(q.key, -1);
-                              }}
-                            >
-                              <ChevronUp className="h-3.5 w-3.5" />
-                            </IconButton>
-                            <IconButton
-                              label="Move down"
-                              className="h-6 w-6"
-                              disabled={index === questions.length - 1}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                move(q.key, 1);
-                              }}
-                            >
-                              <ChevronDown className="h-3.5 w-3.5" />
-                            </IconButton>
-                            <IconButton
-                              label="Duplicate question"
-                              className="h-6 w-6"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                duplicate(q.key);
-                              }}
-                            >
-                              <Copy className="h-3.5 w-3.5" />
-                            </IconButton>
-                            <IconButton
-                              label="Delete question"
-                              className="h-6 w-6 hover:text-danger"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                remove(q.key);
-                              }}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </IconButton>
-                          </div>
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-md border border-line bg-subtle px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.1em] text-faint">
+                            Section {pageIndex + 1}
+                          </span>
+                          <input
+                            value={page.title}
+                            onChange={(event) => updatePage(pageIndex, { title: event.target.value })}
+                            placeholder={`Section ${pageIndex + 1}`}
+                            className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[13px] font-semibold text-ink placeholder:text-faint focus:outline-none"
+                          />
                         </div>
-                        <p className="mt-2 text-[13px] font-medium text-ink">
-                          {q.title || "Untitled question"}
-                          {q.required && <span className="ml-1 text-danger">*</span>}
-                        </p>
-                        {q.description && (
-                          <p className="mt-0.5 text-[11px] leading-5 text-muted">{q.description}</p>
-                        )}
-                        <QuestionPreview q={q} />
+                        <input
+                          value={page.description}
+                          onChange={(event) => updatePage(pageIndex, { description: event.target.value })}
+                          placeholder="Optional section description"
+                          className="mt-1 w-full border-0 bg-transparent p-0 text-[11px] text-muted placeholder:text-faint focus:outline-none"
+                        />
+                      </div>
+                      <div className="flex shrink-0 items-center gap-0.5">
+                        <IconButton label="Move section up" className="h-6 w-6" disabled={pageIndex === 0} onClick={(event) => { event.stopPropagation(); movePage(pageIndex, -1); }}>
+                          <ChevronUp className="h-3.5 w-3.5" />
+                        </IconButton>
+                        <IconButton label="Move section down" className="h-6 w-6" disabled={pageIndex === pages.length - 1} onClick={(event) => { event.stopPropagation(); movePage(pageIndex, 1); }}>
+                          <ChevronDown className="h-3.5 w-3.5" />
+                        </IconButton>
+                        <IconButton label="Duplicate section" className="h-6 w-6" onClick={(event) => { event.stopPropagation(); duplicatePage(pageIndex); }}>
+                          <Copy className="h-3.5 w-3.5" />
+                        </IconButton>
+                        <IconButton label="Delete section" className="h-6 w-6 hover:text-danger" disabled={pages.length === 1} onClick={(event) => { event.stopPropagation(); deletePage(pageIndex); }}>
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </IconButton>
                       </div>
                     </div>
-                  </div>
+
+                    <div className="mt-3 space-y-2.5">
+                      {pageQuestions.map((q, index) => {
+                        const Icon = ICONS[q.type];
+                        const isSelected = selected === q.key;
+                        return (
+                          <div
+                            key={q.key}
+                            id={`q-${q.key}`}
+                            draggable
+                            onDragStart={(event) => {
+                              setDrag(q.key);
+                              event.dataTransfer.effectAllowed = "move";
+                            }}
+                            onDragOver={(event) => event.preventDefault()}
+                            onDrop={(event) => {
+                              event.preventDefault();
+                              if (drag && drag !== q.key) {
+                                const dragged = questions.find((question) => question.key === drag);
+                                if (dragged?.page !== pageIndex) {
+                                  toast("Move questions within a section. Duplicate the section to copy them.", "error");
+                                } else {
+                                  const arr = [...questions];
+                                  const from = arr.findIndex((item) => item.key === drag);
+                                  const to = arr.findIndex((item) => item.key === q.key);
+                                  arr.splice(to, 0, arr.splice(from, 1)[0]);
+                                  setQuestions(arr);
+                                  mark();
+                                }
+                              }
+                              setDrag(null);
+                            }}
+                            onDragEnd={() => setDrag(null)}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setActivePage(pageIndex);
+                              setSelected(q.key);
+                              setTab("question");
+                              setPanel(true);
+                            }}
+                            className={cn(
+                              "group cursor-pointer rounded-xl border bg-surface p-4 shadow-xs transition-all sm:p-5",
+                              isSelected ? "border-brand/50 ring-2 ring-brand/10" : "border-line hover:border-line-strong",
+                              drag === q.key && "opacity-40"
+                            )}
+                          >
+                            <div className="flex items-start gap-2.5">
+                              <GripVertical className="mt-1 h-4 w-4 shrink-0 cursor-grab text-faint/60" />
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center justify-between gap-2">
+                                  <div className="flex min-w-0 items-center gap-1.5">
+                                    <span className="font-mono text-[9.5px] text-faint">{String(index + 1).padStart(2, "0")}</span>
+                                    <Badge tone="neutral" className="gap-1">
+                                      <Icon className="h-2.5 w-2.5" />
+                                      {LABELS[q.type]}
+                                    </Badge>
+                                    {q.conditional ? <Badge tone="brand">Conditional</Badge> : null}
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
+                                    <IconButton label="Move up" className="h-6 w-6" disabled={index === 0} onClick={(event) => { event.stopPropagation(); move(q.key, -1); }}>
+                                      <ChevronUp className="h-3.5 w-3.5" />
+                                    </IconButton>
+                                    <IconButton label="Move down" className="h-6 w-6" disabled={index === pageQuestions.length - 1} onClick={(event) => { event.stopPropagation(); move(q.key, 1); }}>
+                                      <ChevronDown className="h-3.5 w-3.5" />
+                                    </IconButton>
+                                    <IconButton label="Duplicate question" className="h-6 w-6" onClick={(event) => { event.stopPropagation(); duplicate(q.key); }}>
+                                      <Copy className="h-3.5 w-3.5" />
+                                    </IconButton>
+                                    <IconButton label="Delete question" className="h-6 w-6 hover:text-danger" onClick={(event) => { event.stopPropagation(); remove(q.key); }}>
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </IconButton>
+                                  </div>
+                                </div>
+                                <p className="mt-2 text-[13px] font-medium text-ink">
+                                  {q.title || "Untitled question"}
+                                  {q.required && <span className="ml-1 text-danger">*</span>}
+                                </p>
+                                {q.description && <p className="mt-0.5 text-[11px] leading-5 text-muted">{q.description}</p>}
+                                <QuestionPreview q={q} />
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {pageQuestions.length === 0 ? (
+                        <button
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            setActivePage(pageIndex);
+                            setAddOpen(true);
+                          }}
+                          className="flex w-full items-center justify-center gap-2 rounded-lg border border-dashed border-line py-5 text-[11.5px] text-faint transition-colors hover:border-brand/40 hover:text-brand-strong"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Add the first question to this section
+                        </button>
+                      ) : null}
+                    </div>
+                  </section>
                 );
               })}
 
-              <button
-                onClick={() => setAddOpen(true)}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface/60 py-4 text-[12px] font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-strong"
-              >
-                <Plus className="h-3.5 w-3.5" /> Add question
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  onClick={() => {
+                    setActivePage(Math.max(0, activePage));
+                    setAddOpen(true);
+                  }}
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface/60 py-3 text-[12px] font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-strong"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add question
+                </button>
+                <button
+                  onClick={addPage}
+                  className="flex items-center justify-center gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-[12px] font-medium text-muted transition-colors hover:border-brand/40 hover:text-brand-strong"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add section
+                </button>
+              </div>
             </div>
 
             <p className="mt-5 text-center font-mono text-[9.5px] uppercase tracking-[0.14em] text-faint">
@@ -788,6 +961,65 @@ export function Builder({
                     className="min-h-[76px]"
                   />
                 </div>
+                <div className="space-y-3 border-t border-line pt-4">
+                  <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-faint">Appearance</p>
+                  <div>
+                    <Label htmlFor="logo-url" hint="Optional">Logo URL</Label>
+                    <Input id="logo-url" value={form.settings.logoUrl ?? ""} onChange={(e) => updateSettings({ logoUrl: e.target.value })} placeholder="https://example.com/logo.png" />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <Label htmlFor="accent-color">Accent</Label>
+                      <Input id="accent-color" type="color" value={form.settings.theme?.accentColor ?? "#0e7a5f"} onChange={(e) => updateTheme({ accentColor: e.target.value })} className="h-9 cursor-pointer p-1" />
+                    </div>
+                    <div>
+                      <Label htmlFor="background-color">Background</Label>
+                      <Input id="background-color" type="color" value={form.settings.theme?.backgroundColor ?? "#f6f7f5"} onChange={(e) => updateTheme({ backgroundColor: e.target.value })} className="h-9 cursor-pointer p-1" />
+                    </div>
+                    <div>
+                      <Label htmlFor="button-color">Button</Label>
+                      <Input id="button-color" type="color" value={form.settings.theme?.buttonColor ?? form.settings.theme?.accentColor ?? "#0e7a5f"} onChange={(e) => updateTheme({ buttonColor: e.target.value })} className="h-9 cursor-pointer p-1" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label htmlFor="font-family">Font</Label>
+                      <Select id="font-family" value={form.settings.theme?.fontFamily ?? "sans"} onChange={(e) => updateTheme({ fontFamily: e.target.value as "sans" | "serif" | "mono" })}>
+                        <option value="sans">Sans</option>
+                        <option value="serif">Serif</option>
+                        <option value="mono">Mono</option>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="form-width">Width</Label>
+                      <Select id="form-width" value={form.settings.theme?.width ?? "default"} onChange={(e) => updateTheme({ width: e.target.value as "narrow" | "default" | "wide" })}>
+                        <option value="narrow">Narrow</option>
+                        <option value="default">Default</option>
+                        <option value="wide">Wide</option>
+                      </Select>
+                    </div>
+                  </div>
+                  <div>
+                    <Label htmlFor="form-layout">Surface</Label>
+                    <Select id="form-layout" value={form.settings.theme?.layout ?? "card"} onChange={(e) => updateTheme({ layout: e.target.value as "card" | "plain" })}>
+                      <option value="card">Card</option>
+                      <option value="plain">Plain</option>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="space-y-3 border-t border-line pt-4">
+                  <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-faint">After submission</p>
+                  <div>
+                    <Label htmlFor="success-title">Success title</Label>
+                    <Input id="success-title" value={form.settings.success?.title ?? ""} onChange={(e) => updateSuccess({ title: e.target.value })} placeholder="Response submitted" />
+                  </div>
+                  <div>
+                    <Label htmlFor="redirect-url" hint="Optional">Redirect URL</Label>
+                    <Input id="redirect-url" value={form.settings.success?.redirectUrl ?? ""} onChange={(e) => updateSuccess({ redirectUrl: e.target.value })} placeholder="https://example.com/thanks" />
+                  </div>
+                </div>
+
                 <div className="space-y-2 border-t border-line pt-3">
                   <Switch
                     label="Collect email address"
@@ -1068,7 +1300,189 @@ export function Builder({
                     </div>
                   </>
                 )}
-                <div className="border-t border-line pt-3">
+                <div className="space-y-2 border-t border-line pt-3">
+                  <Switch
+                    label="Conditional visibility"
+                    description="Show or hide this question based on earlier answers"
+                    checked={Boolean(active.conditional)}
+                    onChange={(value) =>
+                      updateQuestion(active.key, {
+                        conditional: value ? { action: "show", logic: "all", rules: [] } : null,
+                      })
+                    }
+                  />
+                  {active.conditional ? (
+                    <div className="space-y-2 rounded-lg border border-line bg-canvas/40 p-2.5">
+                      <div className="grid grid-cols-2 gap-2">
+                        <Select
+                          aria-label="Conditional action"
+                          value={active.conditional.action}
+                          onChange={(event) =>
+                            updateQuestion(active.key, {
+                              conditional: { ...active.conditional!, action: event.target.value as "show" | "hide" },
+                            })
+                          }
+                        >
+                          <option value="show">Show when</option>
+                          <option value="hide">Hide when</option>
+                        </Select>
+                        <Select
+                          aria-label="Conditional logic"
+                          value={active.conditional.logic}
+                          onChange={(event) =>
+                            updateQuestion(active.key, {
+                              conditional: { ...active.conditional!, logic: event.target.value as "all" | "any" },
+                            })
+                          }
+                        >
+                          <option value="all">All rules match</option>
+                          <option value="any">Any rule matches</option>
+                        </Select>
+                      </div>
+                      {active.conditional.rules.map((rule, ruleIndex) => {
+                        const source = questions.find((question) => question.id === rule.questionId);
+                        const choice = source && ["single_choice", "multiple_choice", "dropdown"].includes(source.type);
+                        return (
+                          <div key={ruleIndex} className="space-y-1.5 rounded-md border border-line bg-surface p-2">
+                            <Select
+                              aria-label="Condition source question"
+                              value={rule.questionId}
+                              onChange={(event) =>
+                                updateQuestion(active.key, {
+                                  conditional: {
+                                    ...active.conditional!,
+                                    rules: active.conditional!.rules.map((item, index) =>
+                                      index === ruleIndex ? { questionId: event.target.value, operator: item.operator } : item
+                                    ),
+                                  },
+                                })
+                              }
+                            >
+                              <option value="">Choose question</option>
+                              {questions.filter((question) => question.id && question.key !== active.key).map((question) => (
+                                <option key={question.key} value={question.id}>{question.title || "Untitled question"}</option>
+                              ))}
+                            </Select>
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <Select
+                                aria-label="Condition operator"
+                                value={rule.operator}
+                                onChange={(event) =>
+                                  updateQuestion(active.key, {
+                                    conditional: {
+                                      ...active.conditional!,
+                                      rules: active.conditional!.rules.map((item, index) =>
+                                        index === ruleIndex ? { ...item, operator: event.target.value as ConditionOperator } : item
+                                      ),
+                                    },
+                                  })
+                                }
+                              >
+                                {conditionOperatorEnum.map((operator) => (
+                                  <option key={operator} value={operator}>{operator.replaceAll("_", " ")}</option>
+                                ))}
+                              </Select>
+                              {!["is_empty", "is_not_empty"].includes(rule.operator) ? (
+                                source?.type === "yes_no" ? (
+                                  <Select
+                                    aria-label="Condition value"
+                                    value={String(rule.value ?? "")}
+                                    onChange={(event) =>
+                                      updateQuestion(active.key, {
+                                        conditional: {
+                                          ...active.conditional!,
+                                          rules: active.conditional!.rules.map((item, index) =>
+                                            index === ruleIndex ? { ...item, value: event.target.value === "true" } : item
+                                          ),
+                                        },
+                                      })
+                                    }
+                                  >
+                                    <option value="">Choose value</option>
+                                    <option value="true">Yes</option>
+                                    <option value="false">No</option>
+                                  </Select>
+                                ) : choice ? (
+                                  <Select
+                                    aria-label="Condition value"
+                                    value={String(rule.value ?? "")}
+                                    onChange={(event) =>
+                                      updateQuestion(active.key, {
+                                        conditional: {
+                                          ...active.conditional!,
+                                          rules: active.conditional!.rules.map((item, index) =>
+                                            index === ruleIndex ? { ...item, value: event.target.value } : item
+                                          ),
+                                        },
+                                      })
+                                    }
+                                  >
+                                    <option value="">Choose value</option>
+                                    {source.options.map((option) => <option key={option} value={option}>{option}</option>)}
+                                  </Select>
+                                ) : (
+                                  <Input
+                                    aria-label="Condition value"
+                                    type={source && ["number", "rating", "linear_scale"].includes(source.type) ? "number" : "text"}
+                                    value={String(rule.value ?? "")}
+                                    onChange={(event) =>
+                                      updateQuestion(active.key, {
+                                        conditional: {
+                                          ...active.conditional!,
+                                          rules: active.conditional!.rules.map((item, index) =>
+                                            index === ruleIndex
+                                              ? { ...item, value: source && ["number", "rating", "linear_scale"].includes(source.type) ? Number(event.target.value) : event.target.value }
+                                              : item
+                                          ),
+                                        },
+                                      })
+                                    }
+                                    placeholder="Value"
+                                  />
+                                )
+                              ) : null}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                updateQuestion(active.key, {
+                                  conditional: active.conditional!.rules.length > 1
+                                    ? { ...active.conditional!, rules: active.conditional!.rules.filter((_, index) => index !== ruleIndex) }
+                                    : null,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 text-[10px] font-medium text-danger hover:underline"
+                            >
+                              <X className="h-2.5 w-2.5" /> Remove rule
+                            </button>
+                          </div>
+                        );
+                      })}
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() => {
+                          const source = questions.find((question) => question.id && question.key !== active.key);
+                          if (!source?.id) {
+                            toast("Save another question first, then add a condition.", "error");
+                            return;
+                          }
+                          updateQuestion(active.key, {
+                            conditional: {
+                              ...active.conditional!,
+                              rules: [...active.conditional!.rules, { questionId: source.id, operator: "equals", value: "" }],
+                            },
+                          });
+                        }}
+                      >
+                        <Plus className="h-3 w-3" /> Add rule
+                      </Button>
+                      {active.conditional.rules.length === 0 ? (
+                        <p className="text-[10px] leading-4 text-faint">Add at least one rule. A question with no rules stays visible.</p>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <Switch
                     label="Required question"
                     description="Respondents must answer before submitting"

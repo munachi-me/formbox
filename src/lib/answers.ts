@@ -1,5 +1,5 @@
-import type { Question, AnswerValue } from "@/db/schema";
-export type AnswerQuestion = Pick<Question,"id"|"type"|"title"|"description"|"required"|"options"|"settings">;
+import type { Question, AnswerValue, QuestionCondition } from "@/db/schema";
+export type AnswerQuestion = Pick<Question,"id"|"type"|"title"|"description"|"required"|"options"|"settings"> & { page?: number; conditional?: QuestionCondition | null };
 export function validateAnswer(q:AnswerQuestion, value:AnswerValue): string | null {
   const empty=value===null || value==="" || (Array.isArray(value)&&value.length===0);
   if(empty) return q.required ? `${q.title} is required` : null;

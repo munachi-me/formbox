@@ -110,6 +110,22 @@ export const notifications = pgTable(
 export const formStatusEnum = ["draft", "published", "archived"] as const;
 export type FormStatus = (typeof formStatusEnum)[number];
 
+export interface FormThemeSettings {
+  accentColor?: string;
+  backgroundColor?: string;
+  textColor?: string;
+  buttonColor?: string;
+  fontFamily?: "sans" | "serif" | "mono";
+  width?: "narrow" | "default" | "wide";
+  layout?: "card" | "plain";
+}
+
+export interface FormSuccessSettings {
+  title?: string;
+  message?: string;
+  redirectUrl?: string;
+}
+
 export interface FormSettings {
   submitButtonText: string;
   confirmationMessage: string;
@@ -117,6 +133,11 @@ export interface FormSettings {
   allowMultipleSubmissions: boolean;
   closed: boolean;
   responseLimit: number | null;
+  logoUrl?: string;
+  theme?: FormThemeSettings;
+  success?: FormSuccessSettings;
+  scheduledPublishAt?: string | null;
+  scheduledCloseAt?: string | null;
 }
 
 export const defaultFormSettings: FormSettings = {
@@ -186,6 +207,30 @@ export interface QuestionSettings {
   scaleMax?: number;
 }
 
+export const conditionOperatorEnum = [
+  "equals",
+  "not_equals",
+  "contains",
+  "not_contains",
+  "is_empty",
+  "is_not_empty",
+  "greater_than",
+  "less_than",
+] as const;
+export type ConditionOperator = (typeof conditionOperatorEnum)[number];
+
+export interface ConditionRule {
+  questionId: string;
+  operator: ConditionOperator;
+  value?: string | number | boolean;
+}
+
+export interface QuestionCondition {
+  action: "show" | "hide";
+  logic: "all" | "any";
+  rules: ConditionRule[];
+}
+
 export const questions = pgTable(
   "questions",
   {
@@ -199,6 +244,8 @@ export const questions = pgTable(
     required: boolean("required").notNull().default(false),
     options: jsonb("options").$type<string[]>().notNull().default([]),
     settings: jsonb("settings").$type<QuestionSettings>().notNull().default({}),
+    page: integer("page").notNull().default(0),
+    conditional: jsonb("conditional").$type<QuestionCondition>(),
     position: integer("position").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -210,6 +257,26 @@ export const questions = pgTable(
   (t) => [
     index("questions_form_idx").on(t.formId),
     index("questions_form_position_idx").on(t.formId, t.position),
+    index("questions_form_page_position_idx").on(t.formId, t.page, t.position),
+  ]
+);
+
+export const formPages = pgTable(
+  "form_pages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    formId: uuid("form_id")
+      .notNull()
+      .references(() => forms.id, { onDelete: "cascade" }),
+    title: text("title").notNull().default(""),
+    description: text("description").notNull().default(""),
+    position: integer("position").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("form_pages_form_position_unique").on(t.formId, t.position),
+    index("form_pages_form_idx").on(t.formId),
   ]
 );
 
@@ -225,10 +292,12 @@ export const responses = pgTable(
       .defaultNow(),
     respondentEmail: text("respondent_email"),
     ipHash: text("ip_hash"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
   },
   (t) => [
     index("responses_form_idx").on(t.formId),
     index("responses_form_submitted_idx").on(t.formId, t.submittedAt),
+    index("responses_form_email_idx").on(t.formId, t.respondentEmail),
   ]
 );
 
@@ -261,6 +330,105 @@ export const answers = pgTable(
   (t) => [
     index("answers_response_idx").on(t.responseId),
     index("answers_question_idx").on(t.questionId),
+    index("answers_response_question_idx").on(t.responseId, t.questionId),
+  ]
+);
+
+export const formEventTypeEnum = ["view", "start", "submit"] as const;
+export type FormEventType = (typeof formEventTypeEnum)[number];
+
+export const formEvents = pgTable(
+  "form_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    formId: uuid("form_id")
+      .notNull()
+      .references(() => forms.id, { onDelete: "cascade" }),
+    visitorId: text("visitor_id").notNull(),
+    eventType: text("event_type", { enum: formEventTypeEnum }).notNull(),
+    ipHash: text("ip_hash"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("form_events_form_created_idx").on(t.formId, t.createdAt),
+    index("form_events_form_type_idx").on(t.formId, t.eventType),
+    index("form_events_form_visitor_idx").on(t.formId, t.visitorId),
+  ]
+);
+
+export const authAttemptActionEnum = ["login", "register"] as const;
+export type AuthAttemptAction = (typeof authAttemptActionEnum)[number];
+
+export const authAttempts = pgTable(
+  "auth_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    action: text("action", { enum: authAttemptActionEnum }).notNull(),
+    ipHash: text("ip_hash").notNull(),
+    emailHash: text("email_hash"),
+    succeeded: boolean("succeeded").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("auth_attempts_action_ip_time_idx").on(t.action, t.ipHash, t.createdAt),
+    index("auth_attempts_action_email_time_idx").on(t.action, t.emailHash, t.createdAt),
+  ]
+);
+
+export const integrationTypeEnum = ["webhook", "email"] as const;
+export type IntegrationType = (typeof integrationTypeEnum)[number];
+
+export interface WebhookIntegrationConfig {
+  url: string;
+}
+export interface EmailIntegrationConfig {
+  recipients: string[];
+}
+export type IntegrationConfig = WebhookIntegrationConfig | EmailIntegrationConfig;
+
+export const formIntegrations = pgTable(
+  "form_integrations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    formId: uuid("form_id")
+      .notNull()
+      .references(() => forms.id, { onDelete: "cascade" }),
+    type: text("type", { enum: integrationTypeEnum }).notNull(),
+    name: text("name").notNull().default(""),
+    config: jsonb("config").$type<IntegrationConfig>().notNull().default({ url: "" }),
+    secretCiphertext: text("secret_ciphertext"),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("form_integrations_form_idx").on(t.formId, t.createdAt),
+    index("form_integrations_type_idx").on(t.type),
+  ]
+);
+
+export const deliveryStatusEnum = ["pending", "success", "failed"] as const;
+export type DeliveryStatus = (typeof deliveryStatusEnum)[number];
+
+export const integrationDeliveries = pgTable(
+  "integration_deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    integrationId: uuid("integration_id")
+      .notNull()
+      .references(() => formIntegrations.id, { onDelete: "cascade" }),
+    responseId: uuid("response_id").references(() => responses.id, { onDelete: "set null" }),
+    eventType: text("event_type").notNull().default("response.submitted"),
+    status: text("status", { enum: deliveryStatusEnum }).notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    responseStatus: integer("response_status"),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("integration_deliveries_integration_idx").on(t.integrationId, t.createdAt),
+    index("integration_deliveries_status_idx").on(t.status, t.createdAt),
   ]
 );
 
@@ -273,6 +441,12 @@ export type Form = typeof forms.$inferSelect;
 export type NewForm = typeof forms.$inferInsert;
 export type Question = typeof questions.$inferSelect;
 export type NewQuestion = typeof questions.$inferInsert;
+export type FormPage = typeof formPages.$inferSelect;
+export type NewFormPage = typeof formPages.$inferInsert;
+export type FormEvent = typeof formEvents.$inferSelect;
+export type AuthAttempt = typeof authAttempts.$inferSelect;
+export type FormIntegration = typeof formIntegrations.$inferSelect;
+export type IntegrationDelivery = typeof integrationDeliveries.$inferSelect;
 export type Response = typeof responses.$inferSelect;
 export type NewResponse = typeof responses.$inferInsert;
 export type Answer = typeof answers.$inferSelect;

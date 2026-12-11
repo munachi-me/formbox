@@ -7,6 +7,7 @@ import { submitResponseSchema } from "@/lib/validation";
 import { lockedUsage, limitError } from "@/lib/usage";
 import { platformValue } from "@/lib/platform";
 import { validateAnswer } from "@/lib/answers";
+import { notifyNewResponse, notifyUsageThresholds } from "@/lib/notifications";
 import { fail, errorResponse, sameOrigin } from "@/lib/api";
 export async function POST(req:Request, {params}:{params:Promise<{slug:string}>}) {
   if(!sameOrigin(req)) return fail("Invalid origin",403);
@@ -51,9 +52,19 @@ export async function POST(req:Request, {params}:{params:Promise<{slug:string}>}
       const [response]=await tx.insert(responses).values({formId:form.id,respondentEmail:data.respondentEmail||null,ipHash}).returning();
       if(qs.length) await tx.insert(answers).values(qs.map(q=>({responseId:response.id,questionId:q.id,questionSnapshot:{title:q.title,type:q.type,required:q.required},answerValue:answerMap.get(q.id)??null})));
       await tx.insert((await import("@/db/schema")).auditEvents).values({eventType:"response.submitted",actorType:"respondent",targetType:"response",targetId:response.id,metadata:{formId:form.id}});
-      return {ok:true};
+      return {ok:true,responseId:response.id};
     });
     if("error" in result) return fail(result.error!,result.code);
+    await Promise.allSettled([
+      notifyNewResponse({
+        ownerId: form.ownerId,
+        formId: form.id,
+        formTitle: form.title,
+        responseId: result.responseId,
+        respondentEmail: data.respondentEmail || null,
+      }),
+      notifyUsageThresholds(form.ownerId),
+    ]);
     return NextResponse.json({ok:true,message:form.settings.confirmationMessage},{status:201});
   } catch(e){ return errorResponse(e); }
 }

@@ -3,50 +3,53 @@
 import * as React from "react";
 import { Moon, Sun } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-type Theme = "light" | "dark";
-const STORAGE_KEY = "formbox-theme";
-
-function apply(theme: Theme) {
-  document.documentElement.classList.toggle("dark", theme === "dark");
-}
+import {
+  applyThemePreference,
+  readThemePreference,
+  storeThemePreference,
+} from "@/lib/theme";
+import { resolveTheme, type ThemePreference } from "@/lib/preferences-shared";
 
 export function ThemeToggle({ className = "" }: { className?: string }) {
-  const [theme, setTheme] = React.useState<Theme>("light");
+  const [theme, setTheme] = React.useState<ThemePreference>("system");
+  const [resolved, setResolved] = React.useState<"light" | "dark">("light");
   const [mounted, setMounted] = React.useState(false);
 
   React.useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-    const initial: Theme = stored === "dark" || stored === "light" ? stored : systemDark ? "dark" : "light";
+    const initial = readThemePreference();
     setTheme(initial);
-    apply(initial);
+    applyThemePreference(initial);
+    setResolved(resolveTheme(initial, window.matchMedia("(prefers-color-scheme: dark)").matches));
     setMounted(true);
-
-    const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = (event: MediaQueryListEvent) => {
-      if (localStorage.getItem(STORAGE_KEY)) return;
-      const next: Theme = event.matches ? "dark" : "light";
-      setTheme(next);
-      apply(next);
-    };
-    media.addEventListener("change", onChange);
-    return () => media.removeEventListener("change", onChange);
   }, []);
 
+  React.useEffect(() => {
+    applyThemePreference(theme);
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => {
+      const next = resolveTheme(theme, media.matches);
+      setResolved(next);
+      if (theme === "system") applyThemePreference("system");
+    };
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [theme]);
+
   const cycle = () => {
-    const next: Theme = theme === "dark" ? "light" : "dark";
+    const next: ThemePreference = resolved === "dark" ? "light" : "dark";
     setTheme(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, next);
-    } catch {
-      /* storage unavailable */
-    }
-    apply(next);
+    storeThemePreference(next);
+    applyThemePreference(next);
+    void fetch("/api/account/preferences", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ theme: next }),
+    }).catch(() => {});
   };
 
-  const Icon = theme === "dark" ? Sun : Moon;
-  const label = theme === "dark" ? "Switch to light theme" : "Switch to dark theme";
+  const Icon = resolved === "dark" ? Sun : Moon;
+  const label = resolved === "dark" ? "Switch to light theme" : "Switch to dark theme";
 
   return (
     <button

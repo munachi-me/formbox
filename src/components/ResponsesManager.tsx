@@ -25,7 +25,8 @@ import {
 import { SelectionActionPane, type SelectionAction } from "./SelectionActionPane";
 import { useToast } from "./Toast";
 import { displayAnswer } from "@/lib/answers";
-import { formatDateTime } from "@/lib/utils";
+import { dateKeyInTimeZone, formatDateTime, shiftDateKey } from "@/lib/utils";
+import type { DateFormatPreference } from "@/lib/preferences-shared";
 import {
   ArrowLeft,
   CalendarDays,
@@ -43,7 +44,7 @@ type Row = Response & { answers: Answer[] };
 
 const PAGE_SIZE = 20;
 
-export function ResponsesManager({ form, initial }: { form: Form; initial: Row[] }) {
+export function ResponsesManager({ form, initial, timeZone = "UTC", dateFormat = "medium" }: { form: Form; initial: Row[]; timeZone?: string; dateFormat?: DateFormatPreference }) {
   const { toast } = useToast();
   const [rows, setRows] = useState(initial);
   const [search, setSearch] = useState("");
@@ -57,12 +58,11 @@ export function ResponsesManager({ form, initial }: { form: Form; initial: Row[]
 
   const now = Date.now();
   const day = 86400000;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const week = new Date(today);
-  week.setDate(week.getDate() - 6);
-  const todayCount = rows.filter((r) => new Date(r.submittedAt) >= today).length;
-  const weekCount = rows.filter((r) => new Date(r.submittedAt) >= week).length;
+  const todayKey = dateKeyInTimeZone(new Date(), timeZone);
+  const weekStartKey = shiftDateKey(todayKey, -6);
+  const rowKeys = useMemo(() => new Map(rows.map((row) => [row.id, dateKeyInTimeZone(row.submittedAt, timeZone)])), [rows, timeZone]);
+  const todayCount = rows.filter((r) => rowKeys.get(r.id) === todayKey).length;
+  const weekCount = rows.filter((r) => (rowKeys.get(r.id) ?? "") >= weekStartKey).length;
   const first = rows.length ? Math.min(...rows.map((r) => new Date(r.submittedAt).getTime())) : now;
   const days = Math.max(1, Math.ceil((now - first) / day));
 
@@ -72,7 +72,7 @@ export function ResponsesManager({ form, initial }: { form: Form; initial: Row[]
         .filter(
           (r) =>
             (range === "all" ||
-              new Date(r.submittedAt).getTime() >= Date.now() - (range === "7" ? 7 : 30) * day) &&
+              (rowKeys.get(r.id) ?? "") >= shiftDateKey(todayKey, -(range === "7" ? 7 : 30))) &&
             (r.id.toLowerCase().includes(search.toLowerCase()) ||
               r.respondentEmail?.toLowerCase().includes(search.toLowerCase()) ||
               r.answers.some((a) => displayAnswer(a.answerValue).toLowerCase().includes(search.toLowerCase())))
@@ -82,7 +82,7 @@ export function ResponsesManager({ form, initial }: { form: Form; initial: Row[]
             ? +new Date(b.submittedAt) - +new Date(a.submittedAt)
             : +new Date(a.submittedAt) - +new Date(b.submittedAt)
         ),
-    [rows, search, sort, range, day]
+    [rows, search, sort, range, rowKeys, todayKey]
   );
 
   const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
@@ -219,7 +219,7 @@ export function ResponsesManager({ form, initial }: { form: Form; initial: Row[]
                 {response.respondentEmail ?? `Response #${(safePage - 1) * PAGE_SIZE + index + 1}`}
               </span>
               <span className="mt-0.5 block text-[10.5px] text-faint">
-                {formatDateTime(response.submittedAt)}
+                {formatDateTime(response.submittedAt, { timeZone, dateFormat })}
               </span>
             </span>
           </button>
@@ -417,13 +417,13 @@ export function ResponsesManager({ form, initial }: { form: Form; initial: Row[]
                           {response.respondentEmail ?? `Response #${(safePage - 1) * PAGE_SIZE + index + 1}`}
                         </span>
                         <span className="mt-0.5 block text-[10px] text-faint sm:hidden">
-                          {formatDateTime(response.submittedAt)}
+                          {formatDateTime(response.submittedAt, { timeZone, dateFormat })}
                         </span>
                       </span>
                     </button>
                   </Td>
                   <Td className="whitespace-nowrap text-[11.5px] text-muted">
-                    {formatDateTime(response.submittedAt)}
+                    {formatDateTime(response.submittedAt, { timeZone, dateFormat })}
                   </Td>
                   <Td className="max-w-[320px] truncate text-[11.5px] text-muted">
                     {response.answers
@@ -491,7 +491,7 @@ export function ResponsesManager({ form, initial }: { form: Form; initial: Row[]
         title="Response details"
         description={
           selected
-            ? `Submitted ${formatDateTime(selected.submittedAt)}${selected.respondentEmail ? ` · ${selected.respondentEmail}` : " · Anonymous"}`
+            ? `Submitted ${formatDateTime(selected.submittedAt, { timeZone, dateFormat })}${selected.respondentEmail ? ` · ${selected.respondentEmail}` : " · Anonymous"}`
             : undefined
         }
         size="lg"

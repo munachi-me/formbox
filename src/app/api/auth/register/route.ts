@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     if ((await db.select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1)).length) return fail("An account with this email already exists", 409);
     const [user] = await db.insert(users).values({ name: data.name, email, passwordHash: await hashPassword(data.password) }).returning();
     await audit("member.registered","member",user.id,"member",user.id);
-    await createSession(user.id);
+    await createSession(user.id, user.sessionVersion, req);
     return NextResponse.json({ user: { id: user.id, name: user.name, email: user.email } }, { status: 201 });
   } catch(e) { if (String(e).includes("unique")) return fail("An account with this email already exists",409); return errorResponse(e); }
 }

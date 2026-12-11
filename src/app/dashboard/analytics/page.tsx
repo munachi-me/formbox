@@ -3,6 +3,7 @@ import { desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import { forms, responses } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
+import { getUserPreferences } from "@/lib/preferences";
 import { DashboardTrends } from "@/components/DashboardTrends";
 import {
   Badge,
@@ -17,11 +18,12 @@ import {
   Th,
   Tr,
 } from "@/components/ui";
-import { timeAgo } from "@/lib/utils";
+import { dateKeyInTimeZone, formatDate, shiftDateKey, timeAgo } from "@/lib/utils";
 import { ArrowUpRight, BarChart3, ChartNoAxesCombined, Files, Globe2, MessageSquare } from "lucide-react";
 
 export default async function OverallAnalytics() {
   const user = (await getCurrentUser())!;
+  const preferences = await getUserPreferences(user.id);
   const allForms = await db
     .select()
     .from(forms)
@@ -50,13 +52,12 @@ export default async function OverallAnalytics() {
     .sort((a, b) => b.count - a.count);
   const max = Math.max(1, ...data.map((d) => d.count));
 
+  const todayKey = dateKeyInTimeZone(new Date(), preferences.timezone);
   const days = Array.from({ length: 14 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - 13 + i);
-    const key = d.toISOString().slice(0, 10);
+    const key = shiftDateKey(todayKey, -13 + i);
     return {
-      label: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-      count: mine.filter((r) => r.submittedAt.toISOString().slice(0, 10) === key).length,
+      label: formatDate(new Date(`${key}T00:00:00Z`), { timeZone: "UTC", dateFormat: preferences.dateFormat }),
+      count: mine.filter((r) => dateKeyInTimeZone(r.submittedAt, preferences.timezone) === key).length,
     };
   });
   const last14 = days.reduce((n, d) => n + d.count, 0);

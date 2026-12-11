@@ -1,5 +1,13 @@
 import { z } from "zod";
-import { questionTypeEnum, formStatusEnum } from "@/db/schema";
+import {
+  questionTypeEnum,
+  formStatusEnum,
+  themePreferenceEnum,
+  dateFormatEnum,
+  formSortEnum,
+  formsViewEnum,
+} from "@/db/schema";
+import { isValidTimeZone } from "./preferences-shared";
 
 export const registerSchema = z.object({
   name: z
@@ -114,3 +122,34 @@ export const changePasswordSchema = z.object({
     .regex(/[a-zA-Z]/, "Password must contain at least one letter")
     .regex(/[0-9]/, "Password must contain at least one number"),
 });
+
+export const accountProfileSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(80),
+});
+
+export const accountPasswordSchema = changePasswordSchema;
+
+export const preferencesPatchSchema = z
+  .object({
+    theme: z.enum(themePreferenceEnum).optional(),
+    timezone: z.string().refine(isValidTimeZone, "Choose a valid IANA timezone").optional(),
+    dateFormat: z.enum(dateFormatEnum).optional(),
+    defaultFormSort: z.enum(formSortEnum).optional(),
+    defaultFormsView: z.enum(formsViewEnum).optional(),
+    notifyResponses: z.boolean().optional(),
+    notifyUsage: z.boolean().optional(),
+    notifySecurity: z.boolean().optional(),
+  })
+  .refine((value) => Object.keys(value).length > 0, "No preference changes supplied");
+
+export const accountDeleteSchema = z.object({
+  currentPassword: z.string().min(1, "Current password is required").max(128),
+  confirmation: z.literal("DELETE", { errorMap: () => ({ message: "Type DELETE to confirm" }) }),
+});
+
+export const sessionRevokeSchema = z
+  .object({
+    sessionId: z.string().uuid().optional(),
+    all: z.boolean().optional(),
+  })
+  .refine((value) => Boolean(value.sessionId) !== Boolean(value.all), "Choose one session action");

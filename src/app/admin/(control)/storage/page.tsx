@@ -1,7 +1,55 @@
 import { adminData } from "@/lib/admin-data";
-import { listCoverObjects } from "@/lib/storage";
-import { integrationsConfigured } from "@/lib/env";
+import { getEnv } from "@/lib/env";
 import { StorageManager } from "@/components/admin/StorageManager";
-import { formatDateTime } from "@/lib/utils";
-export default async function Storage(){const {allForms,members}=await adminData(),files=allForms.filter(f=>f.coverKey).map(f=>({id:f.id,title:f.title,owner:members.find(m=>m.id===f.ownerId)?.email??"Unknown",size:f.coverSize??0,mime:f.coverMime??"unknown",createdAt:formatDateTime(f.updatedAt)}));let orphanCount:number|null=null;try{if(integrationsConfigured().objectStorage){const objects=await listCoverObjects();const tracked=new Set(allForms.map(f=>f.coverKey));orphanCount=objects.filter(o=>!tracked.has(o.key)).length}}catch{orphanCount=null}
- return <div><p className="text-xs text-zinc-500">Platform / Storage</p><h1 className="mt-1 text-2xl font-semibold">Stored covers</h1><p className="mt-1 text-sm text-zinc-500">{files.length} tracked objects · {(files.reduce((n,f)=>n+f.size,0)/1024/1024).toFixed(2)} MB tracked usage. Only database-tracked covers are listed.</p>{!integrationsConfigured().objectStorage&&<p className="mt-5 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">Object storage is not configured. Deletion is unavailable.</p>}<p className="mt-4 text-xs text-zinc-500">Orphan scan: {orphanCount===null?"unavailable (storage not reachable)":`${orphanCount} untracked object(s) among the first 1,000 cover keys`}. Untracked objects are not deleted automatically.</p><div className="mt-6"><StorageManager files={files}/></div></div>}
+import { Alert, PageHeader, StatCard } from "@/components/ui";
+import { formatDate } from "@/lib/utils";
+import { HardDrive, Image as ImageIcon, Server, ShieldCheck } from "lucide-react";
+
+export default async function Storage() {
+  const { members, allForms } = await adminData();
+  const env = getEnv();
+  const withCovers = allForms.filter((f) => f.coverKey);
+  const bytes = withCovers.reduce((n, f) => n + (f.coverSize ?? 0), 0);
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Platform / Storage"
+        title="Storage"
+        description="Cover image objects tracked in the database and private object storage."
+      />
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard label="Tracked objects" value={withCovers.length} icon={<ImageIcon className="h-3.5 w-3.5" />} detail="Forms with a cover" tone="brand" />
+        <StatCard label="Tracked size" value={`${(bytes / 1048576).toFixed(2)} MB`} icon={<HardDrive className="h-3.5 w-3.5" />} detail="Sum of recorded sizes" />
+        <StatCard label="Storage backend" value={env.S3_BUCKET ? "S3" : "Off"} icon={<Server className="h-3.5 w-3.5" />} detail={env.S3_BUCKET ?? "Not configured"} />
+        <StatCard label="Access model" value="Private" icon={<ShieldCheck className="h-3.5 w-3.5" />} detail="Signed reads only" />
+      </div>
+
+      {!env.S3_BUCKET && (
+        <Alert tone="warning">
+          Object storage is not configured. Cover uploads are disabled and existing covers cannot be
+          served.
+        </Alert>
+      )}
+
+      <StorageManager
+        files={withCovers.map((form) => ({
+          id: form.id,
+          title: form.title,
+          owner: members.find((m) => m.id === form.ownerId)?.email ?? "Deleted owner",
+          size: form.coverSize ?? 0,
+          mime: form.coverMime ?? "image/*",
+          createdAt: formatDate(form.updatedAt),
+        }))}
+      />
+
+      <p className="text-[10.5px] leading-5 text-faint">
+        Deleting a cover removes the object from storage and clears the reference on the form. The
+        database stores only object keys, MIME types, and sizes.
+      </p>
+    </div>
+  );
+}
+
+export const metadata = { title: "Storage" };

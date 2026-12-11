@@ -1,10 +1,208 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { eq,asc } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db } from "@/db/client";
-import { forms,users,questions,responses } from "@/db/schema";
-import { safeId } from "@/lib/api";
+import { questions } from "@/db/schema";
+import { adminData } from "@/lib/admin-data";
 import { FormEditor } from "@/components/admin/AdminEditors";
-import { Badge } from "@/components/ui";
-import { formatDateTime } from "@/lib/utils";
-export default async function FormDetail({params}:{params:Promise<{formId:string}>}){const {formId:id}=await params;if(!safeId(id))notFound();const [form]=await db.select().from(forms).where(eq(forms.id,id));if(!form)notFound();const [owner]=await db.select({name:users.name,email:users.email}).from(users).where(eq(users.id,form.ownerId)),qs=await db.select().from(questions).where(eq(questions.formId,id)).orderBy(asc(questions.position)),rs=await db.select().from(responses).where(eq(responses.formId,id));return <div><Link href="/admin/forms" className="text-xs text-brand-600">← All forms</Link><div className="mb-6 mt-3 flex flex-wrap items-center gap-3"><h1 className="text-2xl font-semibold">{form.title}</h1><Badge tone={form.status==="published"?"green":form.status==="archived"?"amber":"zinc"}>{form.status}</Badge></div><div className="grid gap-5 lg:grid-cols-[1fr_300px]"><div className="space-y-5"><section className="rounded-lg border border-zinc-200 bg-white p-5 text-xs dark:border-zinc-800 dark:bg-zinc-900"><h2 className="mb-4 text-sm font-semibold">Form information</h2><p>Owner: <Link href={`/admin/members/${form.ownerId}`} className="text-brand-600">{owner?.name??"Unknown"} ({owner?.email??""})</Link></p><p className="mt-2">Created: {formatDateTime(form.createdAt)}</p><p className="mt-2">Updated: {formatDateTime(form.updatedAt)}</p><p className="mt-2">Responses: {rs.length}</p><p className="mt-2">Public link: {form.status==="published"?<Link href={`/f/${form.slug}`} target="_blank" className="text-brand-600">/f/{form.slug} ↗</Link>:"Not published"}</p><p className="mt-2">Settings: {JSON.stringify(form.settings)}</p></section><section className="rounded-lg border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"><h2 className="mb-2 text-sm font-semibold">Questions ({qs.length})</h2>{qs.map((q,i)=><div key={q.id} className="border-b border-zinc-100 py-3 text-xs last:border-0 dark:border-zinc-800"><span className="font-medium">{i+1}. {q.title}</span><span className="ml-2 text-zinc-400">{q.type} · {q.required?"required":"optional"}</span>{q.options.length>0&&<p className="mt-1 text-zinc-500">Options: {q.options.join(", ")}</p>}</div>)}{!qs.length&&<p className="text-xs text-zinc-500">No questions yet.</p>}</section><Link href={`/admin/responses?form=${id}`} className="text-xs font-medium text-brand-600">View responses →</Link></div><FormEditor form={{id:form.id,title:form.title,description:form.description,status:form.status}}/></div></div>}
+import {
+  Badge,
+  ButtonLink,
+  PageHeader,
+  Panel,
+  StatusBadge,
+  Table,
+  Td,
+  Th,
+  Tr,
+} from "@/components/ui";
+import { formatDate, formatDateTime } from "@/lib/utils";
+import { ArrowLeft, ArrowUpRight, ExternalLink, MessageSquare, UserRound } from "lucide-react";
+
+export default async function FormDetail({ params }: { params: Promise<{ formId: string }> }) {
+  const { formId } = await params;
+  const { members, allForms, allResponses, allAnswers } = await adminData();
+  const form = allForms.find((f) => f.id === formId);
+  if (!form) notFound();
+
+  const owner = members.find((m) => m.id === form.ownerId);
+  const responses = allResponses.filter((r) => r.formId === form.id);
+  const qs = await db
+    .select()
+    .from(questions)
+    .where(eq(questions.formId, form.id))
+    .orderBy(asc(questions.position));
+
+  return (
+    <div className="space-y-5">
+      <Link
+        href="/admin/forms"
+        className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted transition-colors hover:text-ink"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" /> All forms
+      </Link>
+
+      <PageHeader
+        eyebrow="Platform / Forms"
+        title={form.title}
+        description={form.description || "No description provided."}
+        actions={
+          <>
+            <StatusBadge status={form.status} />
+            {form.status === "published" && (
+              <ButtonLink href={`/f/${form.slug}`} target="_blank" variant="outline">
+                <ExternalLink className="h-4 w-4" /> Public form
+              </ButtonLink>
+            )}
+          </>
+        }
+      />
+
+      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
+        <div className="space-y-4">
+          <Panel title="Form details">
+            <dl className="grid gap-x-6 gap-y-3 text-[12px] sm:grid-cols-2">
+              <div>
+                <dt className="text-faint">Slug</dt>
+                <dd className="mt-0.5 font-mono text-[11px] text-ink">/f/{form.slug}</dd>
+              </div>
+              <div>
+                <dt className="text-faint">Form ID</dt>
+                <dd className="mt-0.5 font-mono text-[11px] text-ink">{form.id.slice(0, 16)}…</dd>
+              </div>
+              <div>
+                <dt className="text-faint">Created</dt>
+                <dd className="mt-0.5 text-ink">{formatDate(form.createdAt)}</dd>
+              </div>
+              <div>
+                <dt className="text-faint">Last updated</dt>
+                <dd className="mt-0.5 text-ink">{formatDate(form.updatedAt)}</dd>
+              </div>
+              <div>
+                <dt className="text-faint">Responses</dt>
+                <dd className="mt-0.5 tabular-nums text-ink">{responses.length}</dd>
+              </div>
+              <div>
+                <dt className="text-faint">Cover image</dt>
+                <dd className="mt-0.5 text-ink">
+                  {form.coverKey ? `${((form.coverSize ?? 0) / 1024).toFixed(1)} KB` : "None"}
+                </dd>
+              </div>
+            </dl>
+          </Panel>
+
+          <Panel title="Questions" description={`${qs.length} question${qs.length === 1 ? "" : "s"}`} flush>
+            {qs.length ? (
+              <ul className="divide-y divide-line">
+                {qs.map((q, i) => (
+                  <li key={q.id} className="px-4 py-3 sm:px-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-2.5">
+                        <span className="mt-0.5 font-mono text-[10px] text-faint">
+                          {String(i + 1).padStart(2, "0")}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-[12px] font-medium text-ink">
+                            {q.title}
+                            {q.required && <span className="ml-1 text-danger">*</span>}
+                          </p>
+                          {q.options.length > 0 && (
+                            <p className="mt-0.5 truncate text-[10.5px] text-muted">
+                              {q.options.join(" · ")}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <Badge tone="neutral">{q.type.replaceAll("_", " ")}</Badge>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="px-5 py-10 text-center text-[12px] text-muted">No questions.</div>
+            )}
+          </Panel>
+
+          <Panel
+            title="Recent responses"
+            description={`${responses.length} total`}
+            flush
+            actions={<MessageSquare className="h-3.5 w-3.5 text-faint" />}
+          >
+            {responses.length ? (
+              <Table minWidth="min-w-[560px]">
+                <thead>
+                  <tr>
+                    <Th>Respondent</Th>
+                    <Th>Submitted</Th>
+                    <Th>Answers</Th>
+                    <Th className="w-8" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {responses.slice(0, 6).map((response) => (
+                    <Tr key={response.id}>
+                      <Td>
+                        <Link href={`/admin/responses/${response.id}`} className="font-medium text-ink hover:text-brand-strong dark:hover:text-brand">
+                          {response.respondentEmail ?? "Anonymous"}
+                        </Link>
+                      </Td>
+                      <Td className="whitespace-nowrap text-[11.5px] text-muted">
+                        {formatDateTime(response.submittedAt)}
+                      </Td>
+                      <Td className="tabular-nums text-muted">
+                        {allAnswers.filter((a) => a.responseId === response.id).length}
+                      </Td>
+                      <Td>
+                        <Link href={`/admin/responses/${response.id}`} className="text-faint hover:text-ink">
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </Td>
+                    </Tr>
+                  ))}
+                </tbody>
+              </Table>
+            ) : (
+              <div className="px-5 py-10 text-center text-[12px] text-muted">No responses yet.</div>
+            )}
+          </Panel>
+        </div>
+
+        <div className="space-y-4">
+          <Panel title="Owner" description="Account that owns this form">
+            {owner ? (
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-subtle text-muted">
+                  <UserRound className="h-4 w-4" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-[12.5px] font-semibold text-ink">{owner.name}</p>
+                  <p className="truncate text-[11px] text-muted">{owner.email}</p>
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <Badge tone="brand" className="capitalize">{owner.planId}</Badge>
+                    <Badge tone={owner.suspendedAt ? "danger" : "success"} dot>
+                      {owner.suspendedAt ? "Suspended" : "Active"}
+                    </Badge>
+                  </div>
+                  <Link
+                    href={`/admin/members/${owner.id}`}
+                    className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-brand-strong hover:underline dark:text-brand"
+                  >
+                    Open member <ArrowUpRight className="h-3 w-3" />
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <p className="text-[12px] text-muted">The owning account no longer exists.</p>
+            )}
+          </Panel>
+          <FormEditor
+            form={{ id: form.id, title: form.title, description: form.description, status: form.status }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const metadata = { title: "Form detail" };

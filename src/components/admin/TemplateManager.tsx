@@ -1,12 +1,243 @@
 "use client";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { managedTemplates } from "@/db/schema";
-import { Button,Input,Label,Textarea,Select,Modal,Badge } from "@/components/ui";
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  EmptyState,
+  Field,
+  Input,
+  Modal,
+  PageHeader,
+  RowMenu,
+  Select,
+  StatusBadge,
+  Table,
+  Td,
+  Textarea,
+  Th,
+  Tr,
+} from "@/components/ui";
 import { useToast } from "@/components/Toast";
-type Template=typeof managedTemplates.$inferSelect;
-const example=JSON.stringify([{type:"short_text",title:"Full name",description:"",required:true,options:[],settings:{}},{type:"email",title:"Email address",description:"",required:true,options:[],settings:{}}],null,2);
-export function TemplateManager({initial}:{initial:Template[]}){const [edit,setEdit]=useState<Template|null|"new">(null),[title,setTitle]=useState(""),[description,setDescription]=useState(""),[category,setCategory]=useState("General"),[status,setStatus]=useState("draft"),[questions,setQuestions]=useState(example),[error,setError]=useState(""),[busy,setBusy]=useState(false),[confirm,setConfirm]=useState<Template|null>(null);const router=useRouter(),{toast}=useToast();function open(t:Template|"new"){setEdit(t);setTitle(t==="new"?"":t.title);setDescription(t==="new"?"":t.description);setCategory(t==="new"?"General":t.category);setStatus(t==="new"?"draft":t.status);setQuestions(t==="new"?example:JSON.stringify(t.questions,null,2));setError("")}
- async function save(){setBusy(true);setError("");try{const parsed=JSON.parse(questions);const path=edit==="new"?"/api/admin/templates":`/api/admin/templates/${edit?.id}`,r=await fetch(path,{method:edit==="new"?"POST":"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({title,description,category,status,questions:parsed})});const data=await r.json();if(!r.ok)throw new Error(data.error);toast("Template saved");setEdit(null);router.refresh()}catch(e){setError(e instanceof Error?e.message:"Invalid template")}finally{setBusy(false)}}
- async function action(t:Template,method:"PATCH"|"POST"|"DELETE",body?:object){setBusy(true);try{const r=await fetch(`/api/admin/templates/${t.id}`,{method,headers:{"Content-Type":"application/json"},...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();if(!r.ok)throw new Error(data.error);toast("Template updated");setConfirm(null);router.refresh()}catch(e){toast(e instanceof Error?e.message:"Action failed","error")}finally{setBusy(false)}}
- return <div><div className="mb-6 flex items-center justify-between"><div><p className="text-xs text-zinc-500">Platform / Templates</p><h1 className="mt-1 text-2xl font-semibold">Template management</h1><p className="mt-1 text-sm text-zinc-500">Published custom templates appear in the member library. Built-in templates are code-managed.</p></div><Button onClick={()=>open("new")}>Create template</Button></div><div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"><table className="w-full min-w-[600px] text-left text-xs"><thead className="bg-zinc-50 text-zinc-500 dark:bg-zinc-800"><tr>{["Title","Category","Status","Questions","Actions"].map(x=><th key={x} className="px-4 py-3">{x}</th>)}</tr></thead><tbody>{initial.map(t=><tr key={t.id} className="border-t border-zinc-100 dark:border-zinc-800"><td className="px-4 py-3 font-medium">{t.title}</td><td className="px-4 py-3">{t.category}</td><td className="px-4 py-3"><Badge tone={t.status==="published"?"green":t.status==="archived"?"amber":"zinc"}>{t.status}</Badge></td><td className="px-4 py-3">{t.questions.length}</td><td className="flex flex-wrap gap-3 px-4 py-3"><button onClick={()=>open(t)} className="text-brand-600">Edit / preview</button><button onClick={()=>action(t,"POST")} className="text-brand-600">Duplicate</button><button onClick={()=>action(t,"PATCH",{status:t.status==="published"?"draft":"published"})} className="text-brand-600">{t.status==="published"?"Unpublish":"Publish"}</button><button onClick={()=>action(t,"PATCH",{status:"archived"})} className="text-amber-700">Archive</button><button onClick={()=>setConfirm(t)} className="text-red-600">Delete</button></td></tr>)}</tbody></table>{!initial.length&&<p className="p-10 text-center text-xs text-zinc-500">No custom templates yet.</p>}</div><Modal open={!!edit} onClose={()=>setEdit(null)} title={edit==="new"?"Create template":"Edit template"} footer={<><Button variant="outline" onClick={()=>setEdit(null)}>Cancel</Button><Button loading={busy} onClick={save}>Save template</Button></>}><div className="max-h-[55vh] space-y-3 overflow-y-auto"><div><Label>Title</Label><Input value={title} onChange={e=>setTitle(e.target.value)}/></div><div><Label>Description</Label><Textarea value={description} onChange={e=>setDescription(e.target.value)}/></div><div><Label>Category</Label><Input value={category} onChange={e=>setCategory(e.target.value)}/></div><div><Label>Status</Label><Select value={status} onChange={e=>setStatus(e.target.value)}><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></Select></div><div><Label>Question structure (JSON)</Label><Textarea className="min-h-48 font-mono text-xs" value={questions} onChange={e=>setQuestions(e.target.value)}/><p className="mt-1 text-xs text-zinc-500">Use valid question type, title, description, required, options, settings. Validated server-side.</p></div>{error&&<p className="text-xs text-red-600">{error}</p>}</div></Modal><Modal open={!!confirm} onClose={()=>setConfirm(null)} title="Delete template?" footer={<><Button variant="outline" onClick={()=>setConfirm(null)}>Cancel</Button><Button variant="danger" loading={busy} onClick={()=>confirm&&action(confirm,"DELETE")}>Delete template</Button></>}><p className="text-sm text-zinc-500">This removes the template from the library; forms created from it remain intact.</p></Modal></div>}
+import { formatDate } from "@/lib/utils";
+import { LayoutTemplate, Pencil, Plus, Trash2 } from "lucide-react";
+
+type Template = typeof managedTemplates.$inferSelect;
+
+const EXAMPLE = JSON.stringify(
+  [
+    { type: "short_text", title: "Full name", description: "", required: true, options: [], settings: {} },
+    { type: "email", title: "Email address", description: "", required: true, options: [], settings: {} },
+  ],
+  null,
+  2
+);
+
+export function TemplateManager({ initial }: { initial: Template[] }) {
+  const [edit, setEdit] = useState<Template | "new" | null>(null);
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [category, setCategory] = useState("General");
+  const [status, setStatus] = useState("draft");
+  const [questions, setQuestions] = useState(EXAMPLE);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState<Template | null>(null);
+  const router = useRouter();
+  const { toast } = useToast();
+
+  function open(template: Template | "new") {
+    setEdit(template);
+    setTitle(template === "new" ? "" : template.title);
+    setDescription(template === "new" ? "" : template.description);
+    setCategory(template === "new" ? "General" : template.category);
+    setStatus(template === "new" ? "draft" : template.status);
+    setQuestions(template === "new" ? EXAMPLE : JSON.stringify(template.questions, null, 2));
+    setError("");
+  }
+
+  async function save() {
+    setBusy(true);
+    setError("");
+    try {
+      const parsed = JSON.parse(questions);
+      const path = edit === "new" ? "/api/admin/templates" : `/api/admin/templates/${edit?.id}`;
+      const r = await fetch(path, {
+        method: edit === "new" ? "POST" : "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, description, category, status, questions: parsed }),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error);
+      toast("Template saved");
+      setEdit(null);
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Invalid template");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function action(template: Template, method: "PATCH" | "POST" | "DELETE", body?: object) {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/admin/templates/${template.id}`, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error);
+      toast("Template updated");
+      setConfirm(null);
+      router.refresh();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Action failed", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Platform / Templates"
+        title="Templates"
+        description="Published custom templates appear in the member library. Built-in templates are code-managed."
+        actions={
+          <Button onClick={() => open("new")}>
+            <Plus className="h-4 w-4" /> Create template
+          </Button>
+        }
+      />
+
+      <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
+        {initial.length ? (
+          <Table minWidth="min-w-[700px]">
+            <thead>
+              <tr>
+                <Th>Title</Th>
+                <Th>Category</Th>
+                <Th>Status</Th>
+                <Th align="right">Questions</Th>
+                <Th>Updated</Th>
+                <Th className="w-10" />
+              </tr>
+            </thead>
+            <tbody>
+              {initial.map((template) => (
+                <Tr key={template.id}>
+                  <Td>
+                    <span className="block max-w-[240px] truncate font-medium text-ink">{template.title}</span>
+                    <span className="block max-w-[240px] truncate text-[10px] text-faint">
+                      {template.description || "No description"}
+                    </span>
+                  </Td>
+                  <Td><Badge tone="neutral">{template.category}</Badge></Td>
+                  <Td><StatusBadge status={template.status} /></Td>
+                  <Td align="right" className="tabular-nums text-muted">{template.questions.length}</Td>
+                  <Td className="whitespace-nowrap text-[11.5px] text-muted">{formatDate(template.updatedAt)}</Td>
+                  <Td>
+                    <RowMenu
+                      label={`Actions for ${template.title}`}
+                      items={[
+                        { label: "Edit / preview", icon: <Pencil className="h-3.5 w-3.5" />, onSelect: () => open(template) },
+                        { label: "Duplicate", icon: <Plus className="h-3.5 w-3.5" />, onSelect: () => action(template, "POST") },
+                        {
+                          label: template.status === "published" ? "Unpublish" : "Publish",
+                          onSelect: () =>
+                            action(template, "PATCH", {
+                              status: template.status === "published" ? "draft" : "published",
+                            }),
+                        },
+                        { label: "Archive", onSelect: () => action(template, "PATCH", { status: "archived" }) },
+                        {
+                          label: "Delete",
+                          icon: <Trash2 className="h-3.5 w-3.5" />,
+                          onSelect: () => setConfirm(template),
+                          destructive: true,
+                          separator: true,
+                        },
+                      ]}
+                    />
+                  </Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        ) : (
+          <div className="p-4">
+            <EmptyState
+              icon={<LayoutTemplate className="h-5 w-5" />}
+              title="No custom templates yet"
+              description="Create a template to publish it alongside the built-in library."
+              action={<Button onClick={() => open("new")}><Plus className="h-4 w-4" /> Create template</Button>}
+            />
+          </div>
+        )}
+      </div>
+
+      <Modal
+        open={!!edit}
+        onClose={() => setEdit(null)}
+        title={edit === "new" ? "Create template" : "Edit template"}
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setEdit(null)}>Cancel</Button>
+            <Button loading={busy} onClick={save}>Save template</Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <Field label="Title" htmlFor="tpl-title">
+            <Input id="tpl-title" value={title} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          <Field label="Description" htmlFor="tpl-desc">
+            <Textarea id="tpl-desc" value={description} onChange={(e) => setDescription(e.target.value)} className="min-h-[70px]" />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Category" htmlFor="tpl-category">
+              <Input id="tpl-category" value={category} onChange={(e) => setCategory(e.target.value)} />
+            </Field>
+            <Field label="Status" htmlFor="tpl-status">
+              <Select id="tpl-status" value={status} onChange={(e) => setStatus(e.target.value)}>
+                <option value="draft">Draft</option>
+                <option value="published">Published</option>
+                <option value="archived">Archived</option>
+              </Select>
+            </Field>
+          </div>
+          <Field
+            label="Question structure (JSON)"
+            htmlFor="tpl-questions"
+            hint="Validated server-side"
+          >
+            <Textarea
+              id="tpl-questions"
+              className="min-h-48 font-mono text-[11px]"
+              value={questions}
+              onChange={(e) => setQuestions(e.target.value)}
+            />
+          </Field>
+          {error && <p className="text-[11.5px] text-danger">{error}</p>}
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={!!confirm}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => confirm && action(confirm, "DELETE")}
+        title="Delete template?"
+        description="This removes the template from the library. Forms created from it remain intact."
+        confirmLabel="Delete template"
+        destructive
+        loading={busy}
+      />
+    </div>
+  );
+}

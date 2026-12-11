@@ -1,19 +1,454 @@
 "use client";
-import { useMemo,useState } from "react";
+
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import type { Form, Response, Answer } from "@/db/schema";
-import { Button,Input,Select,EmptyState,Modal } from "./ui";
-import { formatDateTime } from "@/lib/utils";
-import { displayAnswer } from "@/lib/answers";
+import type { Answer, Form, Response } from "@/db/schema";
+import {
+  Button,
+  ButtonLink,
+  Checkbox,
+  ConfirmDialog,
+  EmptyState,
+  Modal,
+  PageHeader,
+  Pagination,
+  RowMenu,
+  SearchInput,
+  Select,
+  StatCard,
+  Table,
+  Td,
+  Th,
+  Tr,
+  buttonStyles,
+} from "./ui";
 import { useToast } from "./Toast";
-import { ArrowLeft, Download, Search, MessageSquare, ChevronLeft, ChevronRight, MoreHorizontal, ChartNoAxesCombined, Trash2 } from "lucide-react";
-type Row=Response&{answers:Answer[]};
-export function ResponsesManager({form,initial}:{form:Form;initial:Row[]}){
- const [rows,setRows]=useState(initial),[search,setSearch]=useState(""),[sort,setSort]=useState("newest"),[range,setRange]=useState("all"),[page,setPage]=useState(1),[selected,setSelected]=useState<Row|null>(null),[checked,setChecked]=useState<string[]>([]),[deleteIds,setDeleteIds]=useState<string[]|null>(null),[busy,setBusy]=useState(false);const {toast}=useToast();
- const now=Date.now(),day=86400000;const today=new Date();today.setHours(0,0,0,0);const week=new Date(today);week.setDate(week.getDate()-6);const thisWeek=rows.filter(r=>r.submittedAt>=week).length;const todayCount=rows.filter(r=>r.submittedAt>=today).length;const first=rows.length?Math.min(...rows.map(r=>new Date(r.submittedAt).getTime())):now;const days=Math.max(1,Math.ceil((now-first)/day));
- const list=useMemo(()=>rows.filter(r=>(range==="all"||new Date(r.submittedAt).getTime()>=Date.now()-(range==="7"?7:30)*day)&& (r.id.toLowerCase().includes(search.toLowerCase())||r.respondentEmail?.toLowerCase().includes(search.toLowerCase())||r.answers.some(a=>displayAnswer(a.answerValue).toLowerCase().includes(search.toLowerCase())))).sort((a,b)=>sort==="newest"?+new Date(b.submittedAt)-+new Date(a.submittedAt):+new Date(a.submittedAt)-+new Date(b.submittedAt)),[rows,search,sort,range]);const pages=Math.max(1,Math.ceil(list.length/20)),slice=list.slice((page-1)*20,page*20);
- async function remove(){if(!deleteIds?.length)return;setBusy(true);let deleted=0;for(const id of deleteIds){try{const r=await fetch(`/api/forms/${form.id}/responses/${id}`,{method:"DELETE"});if(r.ok){setRows(v=>v.filter(x=>x.id!==id));deleted++;}else{const d=await r.json();toast(d.error??"Could not delete response","error")}}catch{toast("Could not delete response","error")}}setBusy(false);setDeleteIds(null);setChecked([]);setSelected(null);if(deleted)toast(`${deleted} response${deleted===1?"":"s"} deleted`)}
- const toggle=(id:string)=>setChecked(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id]);
- return <div className="space-y-6"><div><Link href="/dashboard/forms" className="inline-flex items-center gap-1 text-xs font-medium text-zinc-500 hover:text-brand-600"><ArrowLeft className="h-4 w-4"/> All forms</Link><div className="mt-4 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs text-zinc-500">{form.title} / Responses</p><h1 className="mt-1 text-2xl font-semibold tracking-tight">Responses</h1></div><div className="flex gap-2"><Link href={`/dashboard/forms/${form.id}/analytics`} className="inline-flex h-10 items-center gap-2 rounded-md border border-zinc-300 px-3 text-xs font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800"><ChartNoAxesCombined className="h-4 w-4"/> Analytics</Link><a href={`/api/forms/${form.id}/export`} download><Button><Download className="h-4 w-4"/> Export CSV</Button></a></div></div></div><div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[["Total responses",rows.length],["Today",todayCount],["Last 7 days",thisWeek],["Daily average",(rows.length/days).toFixed(1)]].map(([label,n])=><div key={label} className="rounded-lg border border-zinc-200 bg-white px-4 py-3 dark:border-zinc-800 dark:bg-zinc-900"><p className="text-xs text-zinc-500">{label}</p><p className="mt-2 text-xl font-semibold tabular-nums">{n}</p></div>)}</div><div className="flex flex-wrap gap-2"><div className="relative min-w-[200px] flex-1 sm:max-w-xs"><Search className="absolute left-3 top-3 h-4 w-4 text-zinc-400"/><Input className="pl-9" value={search} onChange={e=>{setSearch(e.target.value);setPage(1)}} placeholder="Search responses"/></div><Select className="w-auto" value={range} onChange={e=>{setRange(e.target.value);setPage(1)}}><option value="all">All time</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></Select><Select className="w-auto" value={sort} onChange={e=>setSort(e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></Select>{checked.length>0&&<Button variant="danger" onClick={()=>setDeleteIds(checked)}><Trash2 className="h-4 w-4"/> Delete {checked.length}</Button>}</div><div className="overflow-hidden rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"><div className="hidden grid-cols-[32px_minmax(100px,1fr)_165px_minmax(100px,1fr)_40px] gap-3 border-b border-zinc-200 bg-zinc-50/60 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 sm:grid"><input type="checkbox" aria-label="Select visible responses" checked={slice.length>0&&slice.every(x=>checked.includes(x.id))} onChange={e=>setChecked(e.target.checked?[...new Set([...checked,...slice.map(x=>x.id)])]:checked.filter(x=>!slice.some(r=>r.id===x)))} className="accent-brand-600"/><span>Respondent</span><span>Submitted</span><span>Answer preview</span><span>Actions</span></div>{slice.length?slice.map((r,i)=><div key={r.id} className="grid grid-cols-[24px_minmax(0,1fr)_32px] items-center gap-3 border-b border-zinc-100 px-4 py-3 last:border-0 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/40 sm:grid-cols-[32px_minmax(100px,1fr)_165px_minmax(100px,1fr)_40px]"><input type="checkbox" aria-label={`Select response ${r.id}`} checked={checked.includes(r.id)} onChange={()=>toggle(r.id)} className="accent-brand-600"/><button onClick={()=>setSelected(r)} className="min-w-0 truncate text-left text-xs font-medium hover:text-brand-600">{r.respondentEmail??`Response #${(page-1)*20+i+1}`}<span className="mt-1 block text-[11px] font-normal text-zinc-400 sm:hidden">{formatDateTime(r.submittedAt)}</span></button><span className="hidden text-xs text-zinc-500 sm:block">{formatDateTime(r.submittedAt)}</span><span className="hidden truncate text-xs text-zinc-500 sm:block">{r.answers.slice(0,2).map(a=>displayAnswer(a.answerValue)).join(" · ")||"—"}</span><button onClick={()=>setSelected(r)} aria-label="View response" className="rounded-md p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"><MoreHorizontal className="h-4 w-4"/></button></div>):<div className="p-6"><EmptyState icon={<MessageSquare className="h-5 w-5"/>} title={rows.length?"No matching responses":"No responses yet"} description={rows.length?"Try another filter or search.":"Share your public form to start collecting responses."}/></div>}</div>{pages>1&&<div className="flex items-center justify-between"><p className="text-xs text-zinc-500">Page {page} of {pages} · {list.length} results</p><div className="flex gap-2"><Button size="sm" variant="outline" disabled={page===1} onClick={()=>setPage(page-1)}><ChevronLeft className="h-4 w-4"/></Button><Button size="sm" variant="outline" disabled={page===pages} onClick={()=>setPage(page+1)}><ChevronRight className="h-4 w-4"/></Button></div></div>}
- <Modal open={!!selected} onClose={()=>setSelected(null)} title="Response details" footer={<><Button variant="danger" onClick={()=>{setDeleteIds(selected?[selected.id]:null);setSelected(null)}}><Trash2 className="h-4 w-4"/> Delete</Button><Button variant="outline" onClick={()=>setSelected(null)}>Close</Button></>}><p className="mb-4 text-xs text-zinc-400">Submitted {formatDateTime(selected?.submittedAt)}{selected?.respondentEmail&&` · ${selected.respondentEmail}`}</p><div className="max-h-[50vh] divide-y divide-zinc-100 overflow-y-auto dark:divide-zinc-800">{selected?.answers.map(a=><div key={a.id} className="py-3"><p className="text-xs font-medium text-zinc-500">{a.questionSnapshot.title}</p><p className="mt-1 whitespace-pre-wrap text-sm font-medium">{displayAnswer(a.answerValue)}</p></div>)}</div></Modal><Modal open={!!deleteIds} onClose={()=>setDeleteIds(null)} title={`Delete ${deleteIds?.length??0} response${deleteIds?.length===1?"":"s"}?`} footer={<><Button variant="outline" onClick={()=>setDeleteIds(null)}>Cancel</Button><Button variant="danger" loading={busy} onClick={remove}>Delete permanently</Button></>}><p className="text-sm text-zinc-500">This removes the selected responses and their answers. This cannot be undone.</p></Modal></div>;
+import { displayAnswer } from "@/lib/answers";
+import { formatDateTime } from "@/lib/utils";
+import {
+  ArrowLeft,
+  CalendarDays,
+  ChartNoAxesCombined,
+  Clock,
+  Download,
+  Eye,
+  Inbox,
+  MessageSquare,
+  Trash2,
+  User,
+} from "lucide-react";
+
+type Row = Response & { answers: Answer[] };
+
+const PAGE_SIZE = 20;
+
+export function ResponsesManager({ form, initial }: { form: Form; initial: Row[] }) {
+  const { toast } = useToast();
+  const [rows, setRows] = useState(initial);
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState("newest");
+  const [range, setRange] = useState("all");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<Row | null>(null);
+  const [checked, setChecked] = useState<string[]>([]);
+  const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const now = Date.now();
+  const day = 86400000;
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const week = new Date(today);
+  week.setDate(week.getDate() - 6);
+  const todayCount = rows.filter((r) => new Date(r.submittedAt) >= today).length;
+  const weekCount = rows.filter((r) => new Date(r.submittedAt) >= week).length;
+  const first = rows.length ? Math.min(...rows.map((r) => new Date(r.submittedAt).getTime())) : now;
+  const days = Math.max(1, Math.ceil((now - first) / day));
+
+  const list = useMemo(
+    () =>
+      rows
+        .filter(
+          (r) =>
+            (range === "all" ||
+              new Date(r.submittedAt).getTime() >= Date.now() - (range === "7" ? 7 : 30) * day) &&
+            (r.id.toLowerCase().includes(search.toLowerCase()) ||
+              r.respondentEmail?.toLowerCase().includes(search.toLowerCase()) ||
+              r.answers.some((a) => displayAnswer(a.answerValue).toLowerCase().includes(search.toLowerCase())))
+        )
+        .sort((a, b) =>
+          sort === "newest"
+            ? +new Date(b.submittedAt) - +new Date(a.submittedAt)
+            : +new Date(a.submittedAt) - +new Date(b.submittedAt)
+        ),
+    [rows, search, sort, range, day]
+  );
+
+  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const safePage = Math.min(page, pages);
+  const slice = list.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const allSelected = slice.length > 0 && slice.every((r) => checked.includes(r.id));
+
+  const toggle = (id: string) =>
+    setChecked((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
+
+  async function remove() {
+    if (!deleteIds?.length) return;
+    setBusy(true);
+    let deleted = 0;
+    for (const id of deleteIds) {
+      try {
+        const r = await fetch(`/api/forms/${form.id}/responses/${id}`, { method: "DELETE" });
+        if (r.ok) {
+          setRows((v) => v.filter((x) => x.id !== id));
+          deleted++;
+        } else {
+          const d = await r.json();
+          toast(d.error ?? "Could not delete response", "error");
+        }
+      } catch {
+        toast("Could not delete response", "error");
+      }
+    }
+    setBusy(false);
+    setDeleteIds(null);
+    setChecked([]);
+    setSelected(null);
+    if (deleted) toast(`${deleted} response${deleted === 1 ? "" : "s"} deleted`);
+  }
+
+  const cards = (
+    <div className="grid gap-3 sm:hidden">
+      {slice.map((response, index) => (
+        <article
+          key={response.id}
+          className="rounded-xl border border-line bg-surface p-4 shadow-xs"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <Checkbox
+              aria-label={`Select response ${response.id}`}
+              checked={checked.includes(response.id)}
+              onChange={() => toggle(response.id)}
+            />
+            <RowMenu
+              label={`Actions for response ${response.id}`}
+              items={[
+                {
+                  label: "View response",
+                  icon: <Eye className="h-3.5 w-3.5" />,
+                  onSelect: () => setSelected(response),
+                },
+                {
+                  label: "Delete response",
+                  icon: <Trash2 className="h-3.5 w-3.5" />,
+                  onSelect: () => setDeleteIds([response.id]),
+                  destructive: true,
+                  separator: true,
+                },
+              ]}
+            />
+          </div>
+          <button
+            onClick={() => setSelected(response)}
+            className="mt-3 flex items-center gap-2 text-left"
+          >
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-subtle text-faint">
+              <User className="h-3.5 w-3.5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-[12.5px] font-medium text-ink">
+                {response.respondentEmail ?? `Response #${(safePage - 1) * PAGE_SIZE + index + 1}`}
+              </span>
+              <span className="mt-0.5 block text-[10.5px] text-faint">
+                {formatDateTime(response.submittedAt)}
+              </span>
+            </span>
+          </button>
+          <button
+            onClick={() => setSelected(response)}
+            className="mt-3 line-clamp-2 w-full border-t border-line pt-3 text-left text-[11.5px] leading-5 text-muted"
+          >
+            {response.answers
+              .slice(0, 2)
+              .map((a) => displayAnswer(a.answerValue))
+              .join(" · ") || "No answers recorded"}
+          </button>
+        </article>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <Link
+          href="/dashboard/forms"
+          className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted transition-colors hover:text-ink"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> All forms
+        </Link>
+        <PageHeader
+          className="mt-3"
+          eyebrow={`Forms / ${form.title}`}
+          title="Responses"
+          description="Read, search, and export every submission for this form."
+          actions={
+            <>
+              <ButtonLink href={`/dashboard/forms/${form.id}/analytics`} variant="outline">
+                <ChartNoAxesCombined className="h-4 w-4" /> Analytics
+              </ButtonLink>
+              <a href={`/api/forms/${form.id}/export`} download className={buttonStyles("primary", "md")}>
+                <Download className="h-4 w-4" /> Export CSV
+              </a>
+            </>
+          }
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard label="Total responses" value={rows.length} icon={<Inbox className="h-3.5 w-3.5" />} detail="All time" />
+        <StatCard label="Today" value={todayCount} icon={<CalendarDays className="h-3.5 w-3.5" />} detail="Since midnight" tone="brand" />
+        <StatCard label="Last 7 days" value={weekCount} icon={<MessageSquare className="h-3.5 w-3.5" />} detail="Rolling week" />
+        <StatCard label="Daily average" value={(rows.length / days).toFixed(1)} icon={<Clock className="h-3.5 w-3.5" />} detail={`Across ${days} day${days === 1 ? "" : "s"}`} />
+      </div>
+
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <SearchInput
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            setPage(1);
+          }}
+          placeholder="Search responses, emails, answers…"
+          className="w-full sm:max-w-xs"
+        />
+        <Select
+          value={range}
+          onChange={(e) => {
+            setRange(e.target.value);
+            setPage(1);
+          }}
+          className="w-auto"
+          aria-label="Date range"
+        >
+          <option value="all">All time</option>
+          <option value="7">Last 7 days</option>
+          <option value="30">Last 30 days</option>
+        </Select>
+        <Select
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+          className="w-auto"
+          aria-label="Sort responses"
+        >
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </Select>
+        {checked.length > 0 && (
+          <div className="flex items-center gap-2 sm:ml-auto">
+            <span className="text-[11.5px] text-muted">{checked.length} selected</span>
+            <Button size="sm" variant="danger" onClick={() => setDeleteIds(checked)}>
+              <Trash2 className="h-3.5 w-3.5" /> Delete
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setChecked([])}>
+              Clear
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {list.length === 0 ? (
+        <EmptyState
+          icon={<Inbox className="h-5 w-5" />}
+          title={rows.length ? "No matching responses" : "No responses yet"}
+          description={
+            rows.length
+              ? "Try another search, range, or sort."
+              : "Publish your form and share the public link to start collecting responses."
+          }
+          action={
+            rows.length ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearch("");
+                  setRange("all");
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : form.status === "published" ? (
+              <ButtonLink href={`/f/${form.slug}`} target="_blank">
+                Open public form
+              </ButtonLink>
+            ) : (
+              <ButtonLink href={`/dashboard/forms/${form.id}/builder`}>
+                Go to builder
+              </ButtonLink>
+            )
+          }
+        />
+      ) : (
+        <>
+          {cards}
+          <div className="hidden sm:block">
+            <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
+              <Table minWidth="min-w-[720px]">
+            <thead>
+              <tr>
+                <Th className="w-10">
+                  <Checkbox
+                    aria-label="Select visible responses"
+                    checked={allSelected}
+                    onChange={(e) =>
+                      setChecked(
+                        e.target.checked
+                          ? [...new Set([...checked, ...slice.map((r) => r.id)])]
+                          : checked.filter((id) => !slice.some((r) => r.id === id))
+                      )
+                    }
+                  />
+                </Th>
+                <Th>Respondent</Th>
+                <Th>Submitted</Th>
+                <Th>Answer preview</Th>
+                <Th className="w-10" />
+              </tr>
+            </thead>
+            <tbody>
+              {slice.map((response, index) => (
+                <Tr key={response.id}>
+                  <Td>
+                    <Checkbox
+                      aria-label={`Select response ${response.id}`}
+                      checked={checked.includes(response.id)}
+                      onChange={() => toggle(response.id)}
+                    />
+                  </Td>
+                  <Td>
+                    <button
+                      onClick={() => setSelected(response)}
+                      className="flex max-w-[260px] items-center gap-2 text-left"
+                    >
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-subtle text-faint">
+                        <User className="h-3 w-3" />
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-[12px] font-medium text-ink hover:text-brand-strong dark:hover:text-brand">
+                          {response.respondentEmail ?? `Response #${(safePage - 1) * PAGE_SIZE + index + 1}`}
+                        </span>
+                        <span className="mt-0.5 block text-[10px] text-faint sm:hidden">
+                          {formatDateTime(response.submittedAt)}
+                        </span>
+                      </span>
+                    </button>
+                  </Td>
+                  <Td className="whitespace-nowrap text-[11.5px] text-muted">
+                    {formatDateTime(response.submittedAt)}
+                  </Td>
+                  <Td className="max-w-[320px] truncate text-[11.5px] text-muted">
+                    {response.answers
+                      .slice(0, 2)
+                      .map((a) => displayAnswer(a.answerValue))
+                      .join(" · ") || "—"}
+                  </Td>
+                  <Td>
+                    <RowMenu
+                      label={`Actions for response ${response.id}`}
+                      items={[
+                        {
+                          label: "View response",
+                          icon: <Eye className="h-3.5 w-3.5" />,
+                          onSelect: () => setSelected(response),
+                        },
+                        {
+                          label: "Delete response",
+                          icon: <Trash2 className="h-3.5 w-3.5" />,
+                          onSelect: () => setDeleteIds([response.id]),
+                          destructive: true,
+                          separator: true,
+                        },
+                      ]}
+                    />
+                  </Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+              <div className="border-t border-line px-3 py-2.5">
+                <Pagination
+                  page={safePage}
+                  pages={pages}
+                  total={list.length}
+                  pageSize={PAGE_SIZE}
+                  onPage={setPage}
+                />
+              </div>
+            </div>
+          </div>
+          <div className="sm:hidden">
+            <Pagination
+              page={safePage}
+              pages={pages}
+              total={list.length}
+              pageSize={PAGE_SIZE}
+              onPage={setPage}
+            />
+          </div>
+        </>
+      )}
+
+      <Modal
+        open={!!selected}
+        onClose={() => setSelected(null)}
+        title="Response details"
+        description={
+          selected
+            ? `Submitted ${formatDateTime(selected.submittedAt)}${selected.respondentEmail ? ` · ${selected.respondentEmail}` : " · Anonymous"}`
+            : undefined
+        }
+        size="lg"
+        footer={
+          <>
+            <Button
+              variant="danger"
+              onClick={() => {
+                setDeleteIds(selected ? [selected.id] : null);
+                setSelected(null);
+              }}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Delete response
+            </Button>
+            <Button variant="outline" onClick={() => setSelected(null)}>
+              Close
+            </Button>
+          </>
+        }
+      >
+        <div className="divide-y divide-line">
+          {selected?.answers.map((answer) => (
+            <div key={answer.id} className="py-3 first:pt-0 last:pb-0">
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">
+                {answer.questionSnapshot.title}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap text-[13px] font-medium text-ink">
+                {displayAnswer(answer.answerValue)}
+              </p>
+            </div>
+          ))}
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={!!deleteIds}
+        onClose={() => setDeleteIds(null)}
+        onConfirm={remove}
+        title={`Delete ${deleteIds?.length ?? 0} response${deleteIds?.length === 1 ? "" : "s"}?`}
+        description="The selected responses and all of their answers will be removed. This cannot be undone."
+        confirmLabel="Delete permanently"
+        destructive
+        loading={busy}
+      />
+    </div>
+  );
 }

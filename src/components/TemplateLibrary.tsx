@@ -1,9 +1,204 @@
 "use client";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { TEMPLATES, type FormTemplate } from "@/lib/templates";
 import { useToast } from "./Toast";
-import { Button, Modal, Badge } from "./ui";
-import { Mail, CalendarDays, MessageSquare, Briefcase, GraduationCap, ClipboardList, Star, ShoppingBag, ArrowRight, Eye, Plus } from "lucide-react";
-const icons=[Mail,CalendarDays,MessageSquare,Briefcase,GraduationCap,ClipboardList,Star,ShoppingBag];
-export function TemplateLibrary({custom=[]}:{custom?:FormTemplate[]}){const all=[...TEMPLATES,...custom];const router=useRouter(),{toast}=useToast();const [preview,setPreview]=useState<FormTemplate|null>(null),[busy,setBusy]=useState<string|null>(null),[filter,setFilter]=useState("All");const cats=["All",...new Set(all.map(t=>t.category))];const create=async(t:FormTemplate)=>{setBusy(t.id);try{const r=await fetch("/api/forms",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:t.name,description:t.description,templateId:t.id})});const d=await r.json();if(!r.ok)throw new Error(d.error);router.push(`/dashboard/forms/${d.form.id}/builder`);}catch(e){toast(e instanceof Error?e.message:"Could not create form","error");}finally{setBusy(null);}};return <div><div><p className="text-sm text-zinc-500">Your workspace / Templates</p><h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">Templates</h1><p className="mt-2 text-sm text-zinc-500">A head start on your next great form. Every template is fully editable.</p></div><div className="mt-8 flex flex-wrap gap-2">{cats.map(c=><button key={c} onClick={()=>setFilter(c)} className={`rounded-full border px-4 py-2 text-xs font-medium transition-colors ${filter===c?"border-brand-600 bg-brand-600 text-white":"border-zinc-200 hover:border-brand-400 dark:border-zinc-700"}`}>{c}</button>)}</div><div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{all.filter(t=>filter==="All"||t.category===filter).map(t=>{const Icon=icons[TEMPLATES.indexOf(t)]??ClipboardList;return <div key={t.id} className="flex flex-col rounded-xl border border-zinc-200 bg-white p-6 transition-shadow hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-900/30"><Icon className="h-5 w-5"/></span><p className="mt-5 text-[10px] font-semibold uppercase tracking-widest text-brand-600">{t.category}</p><h2 className="mt-1 text-base font-semibold">{t.name}</h2><p className="mt-2 flex-1 text-xs leading-6 text-zinc-500">{t.description}</p><p className="mt-4 text-xs text-zinc-400">{t.questions.length} questions</p><div className="mt-4 flex gap-2"><Button size="sm" variant="outline" onClick={()=>setPreview(t)} className="flex-1"><Eye className="h-3.5 w-3.5"/> Preview</Button><Button size="sm" onClick={()=>create(t)} loading={busy===t.id} className="flex-1"><Plus className="h-3.5 w-3.5"/> Use</Button></div></div>})}</div><Modal open={!!preview} onClose={()=>setPreview(null)} title={preview?.name??"Template"} footer={<><Button variant="outline" onClick={()=>setPreview(null)}>Close</Button><Button onClick={()=>{if(preview)create(preview);}} loading={busy===preview?.id}>Use this template <ArrowRight className="h-4 w-4"/></Button></>}><p className="mb-4 text-sm text-zinc-500">{preview?.description}</p><div className="max-h-72 space-y-3 overflow-y-auto">{preview?.questions.map((q,i)=><div key={i} className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800"><div className="flex items-center justify-between gap-2"><span className="text-xs font-medium">{i+1}. {q.title} {q.required&&<span className="text-red-500">*</span>}</span><Badge>{q.type.replaceAll("_"," ")}</Badge></div>{q.options.length>0&&<p className="mt-2 text-xs text-zinc-400">{q.options.join(" · ")}</p>}</div>)}</div></Modal></div>}
+import {
+  Badge,
+  Button,
+  ButtonLink,
+  EmptyState,
+  Modal,
+  PageHeader,
+  SearchInput,
+  Segmented,
+} from "./ui";
+import {
+  ArrowRight,
+  Briefcase,
+  CalendarDays,
+  ClipboardList,
+  Eye,
+  GraduationCap,
+  Mail,
+  MessageSquare,
+  Plus,
+  ShoppingBag,
+  Star,
+} from "lucide-react";
+
+const ICONS = [Mail, CalendarDays, MessageSquare, Briefcase, GraduationCap, ClipboardList, Star, ShoppingBag];
+
+export function TemplateLibrary({
+  custom = [],
+  initialSearch = "",
+}: {
+  custom?: FormTemplate[];
+  initialSearch?: string;
+}) {
+  const all = [...TEMPLATES, ...custom];
+  const router = useRouter();
+  const { toast } = useToast();
+  const [preview, setPreview] = useState<FormTemplate | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [filter, setFilter] = useState("All");
+  const [search, setSearch] = useState(initialSearch);
+
+  const categories = ["All", ...Array.from(new Set(all.map((t) => t.category)))];
+  const visible = all.filter(
+    (t) =>
+      (filter === "All" || t.category === filter) &&
+      `${t.name} ${t.description}`.toLowerCase().includes(search.toLowerCase())
+  );
+
+  const create = async (template: FormTemplate) => {
+    setBusy(template.id);
+    try {
+      const r = await fetch("/api/forms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: template.name,
+          description: template.description,
+          templateId: template.id,
+        }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      router.push(`/dashboard/forms/${d.form.id}/builder`);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Could not create form", "error");
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Workspace / Templates"
+        title="Templates"
+        description="A head start on your next form. Every template is fully editable."
+        actions={
+          <ButtonLink href="/dashboard/forms" variant="outline">
+            Back to forms
+          </ButtonLink>
+        }
+      />
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <Segmented
+          value={filter}
+          onChange={setFilter}
+          options={categories.map((category) => ({ value: category, label: category }))}
+        />
+        <SearchInput
+          value={search}
+          onChange={setSearch}
+          placeholder="Search templates…"
+          className="w-full sm:w-56"
+        />
+      </div>
+
+      {visible.length === 0 ? (
+        <EmptyState
+          icon={<ClipboardList className="h-5 w-5" />}
+          title="No matching templates"
+          description="Try another category or search term."
+          action={
+            <Button
+              variant="outline"
+              onClick={() => {
+                setSearch("");
+                setFilter("All");
+              }}
+            >
+              Clear filters
+            </Button>
+          }
+        />
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {visible.map((template) => {
+            const Icon = ICONS[TEMPLATES.indexOf(template) % ICONS.length] ?? ClipboardList;
+            const isCustom = custom.some((c) => c.id === template.id);
+            return (
+              <article
+                key={template.id}
+                className="lift flex flex-col rounded-xl border border-line bg-surface p-5 shadow-xs"
+              >
+                <div className="flex items-start justify-between">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-soft text-brand-strong">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {isCustom && <Badge tone="brand">Custom</Badge>}
+                    <Badge tone="outline">{template.questions.length} questions</Badge>
+                  </div>
+                </div>
+                <p className="mt-5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-faint">
+                  {template.category}
+                </p>
+                <h2 className="mt-1 text-[14px] font-semibold tracking-[-0.01em] text-ink">
+                  {template.name}
+                </h2>
+                <p className="mt-1.5 flex-1 text-[12px] leading-6 text-muted">{template.description}</p>
+                <div className="mt-5 flex gap-2 border-t border-line pt-4">
+                  <Button size="sm" variant="outline" className="flex-1" onClick={() => setPreview(template)}>
+                    <Eye className="h-3.5 w-3.5" /> Preview
+                  </Button>
+                  <Button
+                    size="sm"
+                    className="flex-1"
+                    loading={busy === template.id}
+                    onClick={() => create(template)}
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Use
+                  </Button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      <Modal
+        open={!!preview}
+        onClose={() => setPreview(null)}
+        title={preview?.name ?? "Template"}
+        description={preview?.description}
+        size="lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setPreview(null)}>
+              Close
+            </Button>
+            <Button loading={busy === preview?.id} onClick={() => preview && create(preview)}>
+              Use this template <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-2">
+          {preview?.questions.map((q, i) => (
+            <div key={i} className="rounded-lg border border-line bg-surface p-3">
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-[12.5px] font-medium text-ink">
+                  <span className="mr-1.5 font-mono text-[10px] text-faint">
+                    {String(i + 1).padStart(2, "0")}
+                  </span>
+                  {q.title}
+                  {q.required && <span className="ml-1 text-danger">*</span>}
+                </p>
+                <Badge tone="neutral">{q.type.replaceAll("_", " ")}</Badge>
+              </div>
+              {q.options.length > 0 && (
+                <p className="mt-1.5 pl-7 text-[11px] leading-5 text-muted">{q.options.join(" · ")}</p>
+              )}
+            </div>
+          ))}
+        </div>
+      </Modal>
+    </div>
+  );
+}

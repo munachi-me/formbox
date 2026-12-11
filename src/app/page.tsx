@@ -1,7 +1,217 @@
-import { MarketingReveal } from "@/components/MarketingReveal";
 import Link from "next/link";
-import { Navbar, Footer } from "@/components/Chrome";
-import { ArrowRight, ArrowUpRight, Sparkles, Share2, ChartNoAxesCombined, ShieldCheck, MousePointer2, Check, ChevronDown, Star, Layers, Globe2, Download, Mail, CalendarDays, MessageSquare, Briefcase } from "lucide-react";
-const features=[{icon:MousePointer2,title:"Build without the busywork",text:"A visual builder that gets out of your way. Add questions, rearrange them, and make every form yours."},{icon:Share2,title:"Share anywhere, instantly",text:"One clean link is all you need. Publish a form and put it in front of the right people."},{icon:ChartNoAxesCombined,title:"Answers that tell a story",text:"See responses in real time, spot patterns, and export your data when you need it."},{icon:ShieldCheck,title:"Private by design",text:"Your forms and responses belong to you. Protected access, secure sessions, and full control."}];
-const faq=[{q:"Is FormBox really free?",a:"Yes. FormBox is free during its initial release. Build and publish forms without adding a payment method."},{q:"Do respondents need an account?",a:"Not at all. Anyone with the public link can fill out a published form, no account required."},{q:"Can I export my responses?",a:"Yes. Download all responses as a CSV file whenever you need your data."},{q:"Can I edit a form after publishing it?",a:"Yes. Edit questions, settings, and descriptions anytime. Existing responses keep a snapshot of the questions as they appeared when submitted."}];
-export default function Home(){return <><MarketingReveal/><Navbar/><main><section className="relative overflow-hidden border-b border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950"><div className="pointer-events-none absolute -right-40 -top-40 h-[600px] w-[600px] rounded-full bg-brand-50/80 blur-3xl dark:bg-brand-950/30"/><div className="relative mx-auto max-w-7xl px-4 pb-20 pt-20 sm:px-6 sm:pt-28 lg:px-8 lg:pb-24"><div className="grid items-center gap-14 lg:grid-cols-[.9fr_1.1fr]"><div data-hero-reveal className="animate-fade-up"><span className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-700 dark:border-brand-900 dark:bg-brand-950/50 dark:text-brand-300"><Sparkles className="h-3.5 w-3.5"/> Form-building, made effortless</span><h1 className="mt-7 max-w-xl text-4xl font-semibold leading-[1.13] tracking-tight text-zinc-950 dark:text-white sm:text-[2.8rem] lg:text-[3.15rem]">The right questions lead to <span className="text-brand-600 dark:text-brand-400">better answers.</span></h1><p className="mt-6 max-w-lg text-base leading-8 text-zinc-600 dark:text-zinc-400">Create forms that feel a little more human. Share them with anyone, collect what matters, and turn every response into something useful.</p><div className="mt-9 flex flex-wrap gap-3"><Link href="/register" className="inline-flex h-12 items-center gap-2 rounded-lg bg-brand-600 px-6 text-sm font-semibold text-white shadow-md shadow-brand-600/20 transition-all hover:bg-brand-700 hover:shadow-lg active:scale-[.98]">Start building for free <ArrowRight className="h-4 w-4"/></Link><Link href="/templates" className="inline-flex h-12 items-center gap-2 rounded-lg border border-zinc-300 px-6 text-sm font-semibold text-zinc-800 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-900">Explore templates <ArrowUpRight className="h-4 w-4"/></Link></div><div className="mt-7 flex items-center gap-5 text-xs text-zinc-500 dark:text-zinc-400"><span className="flex items-center gap-1.5"><Check className="h-4 w-4 text-emerald-500"/> Free to start</span><span className="flex items-center gap-1.5"><Check className="h-4 w-4 text-emerald-500"/> No credit card</span></div></div><div data-hero-reveal className="animate-fade-up relative lg:translate-x-4" style={{animationDelay:".12s"}}><div className="absolute -inset-5 rounded-[30px] bg-zinc-100/30 blur-2xl dark:bg-zinc-800/20"/><div className="relative overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-2xl shadow-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-900"><div className="flex h-11 items-center gap-2 border-b border-zinc-100 px-4 dark:border-zinc-800"><div className="flex gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-[#ff6258]"/><span className="h-2.5 w-2.5 rounded-full bg-[#ffbf2f]"/><span className="h-2.5 w-2.5 rounded-full bg-[#29c840]"/></div><div className="mx-auto flex h-6 w-40 items-center justify-center rounded-md bg-zinc-100 text-[10px] text-zinc-400 dark:bg-zinc-800">formbox.app/dashboard</div></div><div className="flex min-h-[380px]"><div className="hidden w-40 shrink-0 border-r border-zinc-100 p-4 dark:border-zinc-800 sm:block"><div className="mb-8 flex items-center gap-1.5 text-[11px] font-bold"><span className="rounded bg-brand-600 p-1 text-white"><Layers className="h-2.5 w-2.5"/></span> FormBox</div>{["Overview","My Forms","Templates","Analytics"].map((x,i)=><div key={x} className={`mb-2 rounded-md px-2 py-2 text-[10px] ${i===0?"bg-brand-50 font-semibold text-brand-700 dark:bg-brand-900/30 dark:text-brand-300":"text-zinc-400"}`}>{x}</div>)}</div><div className="min-w-0 flex-1 bg-[#fafafa] p-5 dark:bg-zinc-950 sm:p-7"><div className="mb-5 flex items-start justify-between"><div><p className="text-[10px] text-zinc-400">Tuesday, December 9</p><h3 className="mt-1 text-lg font-semibold">Good morning, Alex <span className="text-base">✳</span></h3><p className="text-[10px] text-zinc-400">Here’s what’s happening with your forms.</p></div><span className="rounded-md bg-brand-600 px-2.5 py-1.5 text-[9px] font-medium text-white">+ New form</span></div><div className="grid grid-cols-3 gap-2.5">{[["Total forms","12","Files"],["Responses","248","Chart"],["Published","8","Globe"]].map(([label,num],i)=><div key={label} className="rounded-lg border border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900"><div className="mb-2 flex items-center justify-between"><span className="text-[9px] text-zinc-400">{label}</span><span className="h-2 w-2 rounded-full bg-brand-300"/></div><p className="text-xl font-semibold">{num}</p><p className="mt-1 text-[8px] text-emerald-600">↗ {i===1?"+18.2%":"Active"}</p></div>)}</div><div className="mt-3 rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"><div className="flex items-center justify-between"><div><p className="text-xs font-semibold">Response activity</p><p className="text-[9px] text-zinc-400">Your forms are reaching people</p></div><span className="text-[9px] text-zinc-400">Last 7 days</span></div><div className="mt-5 flex h-24 items-end justify-between gap-2">{[38,52,42,70,55,85,96,75,88,100,78,94,82,100].map((h,i)=><div key={i} className="w-full rounded-t-sm bg-brand-200 dark:bg-brand-800" style={{height:`${h}%`,opacity:.45+(i/28)}}/>)}</div></div><div className="mt-3 rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-900"><p className="text-xs font-semibold">Recent forms</p><div className="mt-3 flex items-center justify-between border-t border-zinc-100 pt-3 text-[10px] dark:border-zinc-800"><span className="font-medium">Customer feedback survey</span><span className="rounded-full bg-emerald-50 px-2 py-0.5 text-emerald-700">Published</span><span className="text-zinc-400">86 responses</span></div></div></div></div></div><div className="absolute -bottom-5 -left-4 hidden items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2.5 shadow-xl dark:border-zinc-700 dark:bg-zinc-800 sm:flex"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-100 text-emerald-600"><Check className="h-4 w-4"/></span><div><p className="text-[11px] font-semibold">New response received!</p><p className="text-[9px] text-zinc-400">Customer feedback survey · Just now</p></div></div></div></div></div></section><section className="border-b border-zinc-200 py-9 dark:border-zinc-800"><div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-5 px-4 text-center sm:gap-12"><p className="text-xs font-medium uppercase tracking-widest text-zinc-400">Made for every conversation</p>{["CREATORS","STARTUPS","TEAMS","EDUCATORS"].map(x=><span key={x} className="text-xs font-bold tracking-[.18em] text-zinc-400/80">{x}</span>)}</div></section><section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8" id="features"><div className="max-w-xl"><p className="text-xs font-semibold uppercase tracking-[.2em] text-brand-600">Everything you need</p><h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Good forms. Great insights.</h2><p className="mt-4 text-sm leading-7 text-zinc-500 dark:text-zinc-400">From first question to final insight, every part of FormBox is designed to make the process feel simple.</p></div><div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{features.map(f=><div key={f.title} className="group rounded-xl border border-zinc-200 p-6 transition-all hover:-translate-y-1 hover:border-brand-200 hover:shadow-lg dark:border-zinc-800 dark:hover:border-brand-800"><span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-900/30 dark:text-brand-300"><f.icon className="h-5 w-5"/></span><h3 className="mt-6 text-base font-semibold">{f.title}</h3><p className="mt-2 text-sm leading-6 text-zinc-500 dark:text-zinc-400">{f.text}</p></div>)}</div></section><section className="bg-zinc-50 py-24 dark:bg-zinc-900/50"><div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"><div className="text-center"><p className="text-xs font-semibold uppercase tracking-[.2em] text-brand-600">A simpler way</p><h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">From idea to answers in minutes.</h2></div><div className="mt-14 grid gap-8 md:grid-cols-3">{[["01","Create","Start from scratch or choose a template. Add the questions that matter and make it yours."],["02","Share","Publish in a click. Send the link to anyone, anywhere — no respondent account needed."],["03","Understand","Watch responses roll in, explore the data, and export the full picture." ]].map(([n,t,d])=><div key={n} className="relative"><span className="text-5xl font-bold tracking-tighter text-brand-200 dark:text-brand-800">{n}</span><h3 className="mt-3 text-xl font-semibold">{t}</h3><p className="mt-2 max-w-sm text-sm leading-7 text-zinc-500 dark:text-zinc-400">{d}</p></div>)}</div></div></section><section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8"><div className="flex flex-wrap items-end justify-between gap-5"><div><p className="text-xs font-semibold uppercase tracking-[.2em] text-brand-600">Get a head start</p><h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Your next form is already half-built.</h2><p className="mt-3 text-sm text-zinc-500 dark:text-zinc-400">Beautiful starting points for every kind of question.</p></div><Link href="/templates" className="inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline">Browse all templates <ArrowRight className="h-4 w-4"/></Link></div><div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[["Contact Us","Get in touch, the easy way",Mail,"bg-violet-50 text-violet-600"],["Event Registration","Fill every seat with ease",CalendarDays,"bg-blue-50 text-blue-600"],["Customer Feedback","Listen, learn, improve",MessageSquare,"bg-amber-50 text-amber-600"],["Job Application","Find your next great hire",Briefcase,"bg-emerald-50 text-emerald-600"]].map(([t,d,I,color])=>{const Icon=I as typeof Mail;return <Link key={t as string} href="/templates" className="group rounded-xl border border-zinc-200 p-5 transition-all hover:border-brand-300 hover:shadow-md dark:border-zinc-800 dark:hover:border-brand-700"><span className={`flex h-10 w-10 items-center justify-center rounded-lg ${color}`}><Icon className="h-5 w-5"/></span><h3 className="mt-6 text-sm font-semibold">{t as string}</h3><p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{d as string}</p><span className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-brand-600">Use template <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-1"/></span></Link>})}</div></section><section className="border-y border-zinc-200 bg-zinc-50 py-24 dark:border-zinc-800 dark:bg-zinc-900/50"><div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8"><div className="grid gap-12 lg:grid-cols-2 lg:items-center"><div><p className="text-xs font-semibold uppercase tracking-[.2em] text-brand-600">Made for your world</p><h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">One tool. A thousand possibilities.</h2><p className="mt-4 text-sm leading-7 text-zinc-500 dark:text-zinc-400">Whether you’re planning an event, gathering feedback, or getting to know your customers — the right form makes all the difference.</p><Link href="/register" className="mt-7 inline-flex items-center gap-2 text-sm font-semibold text-brand-600 hover:underline">Try it for free <ArrowRight className="h-4 w-4"/></Link></div><div className="grid gap-3 sm:grid-cols-2">{[[Globe2,"Community surveys","Hear from the people who matter"],[CalendarDays,"Event RSVPs","Know who’s coming, effortlessly"],[Star,"Customer reviews","Turn feedback into progress"],[Download,"Lead collection","Capture interest, grow faster"]].map(([I,t,d])=>{const Icon=I as typeof Globe2;return <div key={t as string} className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"><Icon className="h-5 w-5 text-brand-600"/><p className="mt-4 text-sm font-semibold">{t as string}</p><p className="mt-1 text-xs text-zinc-500">{d as string}</p></div>})}</div></div></div></section><section className="mx-auto max-w-3xl px-4 py-24 sm:px-6"><div className="text-center"><p className="text-xs font-semibold uppercase tracking-[.2em] text-brand-600">Good to know</p><h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">Frequently asked questions</h2></div><div className="mt-10 divide-y divide-zinc-200 dark:divide-zinc-800">{faq.map(x=><details key={x.q} className="group py-5"><summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold marker:hidden">{x.q}<ChevronDown className="h-4 w-4 shrink-0 text-zinc-400 transition-transform group-open:rotate-180"/></summary><p className="mt-3 pr-8 text-sm leading-7 text-zinc-500 dark:text-zinc-400">{x.a}</p></details>)}</div></section><section className="bg-zinc-900 px-4 py-16 text-center text-white"><div className="mx-auto max-w-2xl"><h2 className="text-3xl font-semibold tracking-tight sm:text-4xl">Your next big idea starts with a question.</h2><p className="mt-4 text-sm leading-7 text-zinc-300">The answers are out there. Let’s go find them together.</p><Link href="/register" className="mt-8 inline-flex h-12 items-center gap-2 rounded-lg bg-white px-6 text-sm font-semibold text-brand-700 shadow-lg transition-all hover:bg-brand-50 active:scale-[.98]">Start building for free <ArrowRight className="h-4 w-4"/></Link></div></section></main><Footer/></>}
+import { db } from "@/db/client";
+import { plans } from "@/db/schema";
+import { getCurrentUser } from "@/lib/auth";
+import { TEMPLATES } from "@/lib/templates";
+import { Footer, Navbar } from "@/components/Chrome";
+import {
+  BuilderMock,
+  CtaBand,
+  Eyebrow,
+  FaqList,
+  FeatureGrid,
+  MiniLink,
+  PricingGrid,
+  Section,
+  SectionHeading,
+  Steps,
+  TrustRow,
+} from "@/components/marketing";
+import { ButtonLink } from "@/components/ui";
+import {
+  ArrowRight,
+  Briefcase,
+  CalendarDays,
+  ClipboardList,
+  GraduationCap,
+  Mail,
+  MessageSquare,
+  ShoppingBag,
+  Sparkles,
+  Star,
+} from "lucide-react";
+
+export const dynamic = "force-dynamic";
+
+const TEMPLATE_ICONS = [Mail, CalendarDays, MessageSquare, Briefcase, GraduationCap, ClipboardList, Star, ShoppingBag];
+
+const FAQ = [
+  {
+    q: "What can I build with FormBox?",
+    a: "Contact forms, event registrations, customer feedback, job applications, course sign-ups, surveys, and product reviews. Every template is fully editable.",
+  },
+  {
+    q: "Do respondents need an account?",
+    a: "No. Published forms live at a public link and can be answered by anyone. Form owners always need an account to build and read responses.",
+  },
+  {
+    q: "Is FormBox free?",
+    a: "Yes. FormBox is free during its initial release with real, server-enforced limits. Pro and Business plans are defined but not yet purchasable.",
+  },
+  {
+    q: "Where does my data live?",
+    a: "Forms and responses are stored in PostgreSQL and only visible to their owner. You can export responses as CSV and delete forms or individual responses at any time.",
+  },
+];
+
+export default async function Home() {
+  const user = await getCurrentUser();
+  const definitions = await db.select().from(plans);
+
+  return (
+    <>
+      <Navbar />
+      <main className="overflow-hidden">
+        {/* Hero */}
+        <div className="relative">
+          <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[520px] grid-paper opacity-50" />
+          <div className="pointer-events-none absolute left-1/2 top-[-180px] -z-10 h-[420px] w-[720px] -translate-x-1/2 rounded-full bg-brand-soft/70 blur-[120px]" />
+          <Section className="pb-14 pt-14 sm:pb-20 sm:pt-20">
+            <div className="mx-auto max-w-3xl text-center">
+              <Eyebrow>
+                <Sparkles className="h-3 w-3 text-brand" />
+                Form building, refined
+              </Eyebrow>
+              <h1 className="mt-5 text-balance text-[40px] font-semibold leading-[1.04] tracking-[-0.045em] text-ink sm:text-[62px]">
+                Ask better questions.
+                <br />
+                <span className="font-serif font-normal italic tracking-[-0.02em] text-brand-strong dark:text-brand">
+                  Get answers that matter.
+                </span>
+              </h1>
+              <p className="mx-auto mt-5 max-w-xl text-balance text-[14.5px] leading-7 text-muted sm:text-[15.5px]">
+                FormBox is a calm, precise form builder for people who care about the details.
+                Build in minutes, share with a link, and understand every response.
+              </p>
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
+                <ButtonLink href={user ? "/dashboard" : "/register"} size="lg">
+                  {user ? "Open your workspace" : "Start building free"}
+                  <ArrowRight className="h-4 w-4" />
+                </ButtonLink>
+                <ButtonLink href="/templates" size="lg" variant="outline">
+                  Browse templates
+                </ButtonLink>
+              </div>
+              <p className="mt-4 text-[11.5px] text-faint">
+                Free during launch · No credit card · 12 question types
+              </p>
+            </div>
+
+            <div className="mx-auto mt-14 max-w-4xl sm:mt-16">
+              <BuilderMock />
+            </div>
+          </Section>
+        </div>
+
+        <Section className="pb-16">
+          <TrustRow />
+        </Section>
+
+        {/* Features */}
+        <Section className="pb-20">
+          <SectionHeading
+            eyebrow="Everything included"
+            title={
+              <>
+                The essentials, executed{" "}
+                <span className="font-serif font-normal italic">properly</span>.
+              </>
+            }
+            description="No dashboards full of noise. No features that only exist in a screenshot. Just the parts that help you collect and understand responses."
+          />
+          <div className="mt-10">
+            <FeatureGrid />
+          </div>
+        </Section>
+
+        {/* Steps */}
+        <Section className="pb-20">
+          <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-center">
+            <SectionHeading
+              eyebrow="The workflow"
+              title="Build. Share. Understand."
+              description="A short path from a blank page to a decision. FormBox keeps each step direct and visible."
+            />
+            <Steps />
+          </div>
+        </Section>
+
+        {/* Templates */}
+        <Section className="pb-20">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <SectionHeading
+              eyebrow="Template library"
+              title="A head start for every idea."
+              description="Eight real, editable starting points. Pick one and make it yours."
+            />
+            <MiniLink href="/templates">See all templates</MiniLink>
+          </div>
+          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {TEMPLATES.slice(0, 4).map((template, index) => {
+              const Icon = TEMPLATE_ICONS[index] ?? ClipboardList;
+              return (
+                <Link
+                  key={template.id}
+                  href="/templates"
+                  className="lift group flex flex-col rounded-xl border border-line bg-surface p-4 shadow-xs"
+                >
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-subtle text-ink">
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <p className="mt-4 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-faint">
+                    {template.category}
+                  </p>
+                  <h3 className="mt-1 text-[13.5px] font-semibold tracking-[-0.01em] text-ink">
+                    {template.name}
+                  </h3>
+                  <p className="mt-1.5 flex-1 text-[12px] leading-5 text-muted">
+                    {template.description}
+                  </p>
+                  <span className="mt-4 inline-flex items-center gap-1 text-[11.5px] font-medium text-brand-strong dark:text-brand">
+                    {template.questions.length} questions
+                    <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                  </span>
+                </Link>
+              );
+            })}
+          </div>
+        </Section>
+
+        {/* Pricing */}
+        <Section className="pb-20">
+          <SectionHeading
+            align="center"
+            eyebrow="Plans"
+            title="Start free. Grow when you need to."
+            description="Clear, server-enforced limits. No surprise charges, no fake checkout."
+          />
+          <div className="mt-10">
+            <PricingGrid definitions={definitions} currentPlan={user?.planId} compact />
+          </div>
+          <p className="mt-5 text-center text-[11.5px] text-faint">
+            <Link href="/pricing" className="underline decoration-line-strong underline-offset-4 hover:text-ink">
+              Compare every limit
+            </Link>
+          </p>
+        </Section>
+
+        {/* FAQ */}
+        <Section className="pb-20">
+          <div className="grid gap-10 lg:grid-cols-[0.7fr_1.3fr]">
+            <SectionHeading
+              eyebrow="Good to know"
+              title="Questions, answered."
+              description="A few details about how FormBox works today."
+            />
+            <FaqList items={FAQ} />
+          </div>
+        </Section>
+
+        <Section className="pb-20">
+          <CtaBand />
+        </Section>
+      </main>
+      <Footer />
+    </>
+  );
+}

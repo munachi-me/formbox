@@ -1,10 +1,124 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { db } from "@/db/client";
-import { responses,forms,users,answers } from "@/db/schema";
-import { safeId } from "@/lib/api";
-import { formatDateTime } from "@/lib/utils";
-import { displayAnswer } from "@/lib/answers";
+import { adminData } from "@/lib/admin-data";
 import { AdminDeleteResponse } from "@/components/admin/AdminDeleteResponse";
-export default async function ResponseDetail({params}:{params:Promise<{responseId:string}>}){const {responseId:id}=await params;if(!safeId(id))notFound();const [r]=await db.select().from(responses).where(eq(responses.id,id));if(!r)notFound();const [f]=await db.select().from(forms).where(eq(forms.id,r.formId)),[owner]=f?await db.select({name:users.name,email:users.email}).from(users).where(eq(users.id,f.ownerId)):[];const as=await db.select().from(answers).where(eq(answers.responseId,id));return <div className="max-w-3xl"><Link href="/admin/responses" className="text-xs text-brand-600">← All responses</Link><h1 className="mt-4 text-2xl font-semibold">Response {id.slice(0,8)}</h1><p className="mt-2 text-xs text-zinc-500">Submitted {formatDateTime(r.submittedAt)}</p><div className="mt-6 rounded-lg border border-zinc-200 bg-white p-5 text-xs dark:border-zinc-800 dark:bg-zinc-900"><p>Form: {f?<Link className="text-brand-600" href={`/admin/forms/${f.id}`}>{f.title}</Link>:"Deleted"}</p><p className="mt-2">Owner: {owner?.email??"Unknown"} · Respondent: {r.respondentEmail??"Anonymous"}</p></div><div className="mt-5 divide-y divide-zinc-100 rounded-lg border border-zinc-200 bg-white px-5 dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900">{as.map(a=><div key={a.id} className="py-4"><p className="text-xs text-zinc-500">{a.questionSnapshot.title} · {a.questionSnapshot.type}</p><p className="mt-1 whitespace-pre-wrap text-sm">{displayAnswer(a.answerValue)}</p></div>)}</div><div className="mt-5"><AdminDeleteResponse id={id}/></div></div>}
+import { Badge, PageHeader, Panel } from "@/components/ui";
+import { displayAnswer } from "@/lib/answers";
+import { formatDateTime } from "@/lib/utils";
+import { ArrowLeft, ArrowUpRight, FileText } from "lucide-react";
+
+export default async function ResponseDetail({ params }: { params: Promise<{ responseId: string }> }) {
+  const { responseId } = await params;
+  const { members, allForms, allResponses, allAnswers } = await adminData();
+  const response = allResponses.find((r) => r.id === responseId);
+  if (!response) notFound();
+
+  const form = allForms.find((f) => f.id === response.formId);
+  const owner = members.find((m) => m.id === form?.ownerId);
+  const answers = allAnswers.filter((a) => a.responseId === response.id);
+
+  return (
+    <div className="space-y-5">
+      <Link
+        href="/admin/responses"
+        className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted transition-colors hover:text-ink"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" /> All responses
+      </Link>
+
+      <PageHeader
+        eyebrow="Platform / Responses"
+        title="Response detail"
+        description={`${form?.title ?? "Deleted form"} · submitted ${formatDateTime(response.submittedAt)}`}
+        actions={<AdminDeleteResponse id={response.id} />}
+      />
+
+      <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
+        <Panel title="Answers" description={`${answers.length} recorded answer${answers.length === 1 ? "" : "s"}`} flush>
+          {answers.length ? (
+            <ul className="divide-y divide-line">
+              {answers.map((answer) => (
+                <li key={answer.id} className="px-4 py-3.5 sm:px-5">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-faint">
+                    {answer.questionSnapshot.title}
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap text-[12.5px] leading-6 text-ink">
+                    {displayAnswer(answer.answerValue)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="px-5 py-12 text-center text-[12px] text-muted">No answers recorded.</div>
+          )}
+        </Panel>
+
+        <div className="space-y-4">
+          <Panel title="Submission metadata">
+            <dl className="space-y-3 text-[12px]">
+              <div className="flex items-start justify-between gap-3">
+                <dt className="text-muted">Respondent</dt>
+                <dd className="max-w-[200px] truncate text-ink">{response.respondentEmail ?? "Anonymous"}</dd>
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <dt className="text-muted">Submitted</dt>
+                <dd className="text-right text-ink">{formatDateTime(response.submittedAt)}</dd>
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <dt className="text-muted">Response ID</dt>
+                <dd className="font-mono text-[10.5px] text-ink">{response.id.slice(0, 16)}…</dd>
+              </div>
+              <div className="flex items-start justify-between gap-3">
+                <dt className="text-muted">Form</dt>
+                <dd className="text-right text-ink">
+                  {form ? (
+                    <Link href={`/admin/forms/${form.id}`} className="inline-flex items-center gap-1 text-brand-strong hover:underline dark:text-brand">
+                      {form.title} <ArrowUpRight className="h-3 w-3" />
+                    </Link>
+                  ) : (
+                    "Deleted"
+                  )}
+                </dd>
+              </div>
+            </dl>
+          </Panel>
+
+          <Panel title="Owner">
+            {owner ? (
+              <div>
+                <p className="text-[12.5px] font-semibold text-ink">{owner.name}</p>
+                <p className="truncate text-[11px] text-muted">{owner.email}</p>
+                <div className="mt-2 flex items-center gap-1.5">
+                  <Badge tone="brand" className="capitalize">{owner.planId}</Badge>
+                  <Badge tone={owner.suspendedAt ? "danger" : "success"} dot>
+                    {owner.suspendedAt ? "Suspended" : "Active"}
+                  </Badge>
+                </div>
+                <Link
+                  href={`/admin/members/${owner.id}`}
+                  className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-brand-strong hover:underline dark:text-brand"
+                >
+                  Open member <ArrowUpRight className="h-3 w-3" />
+                </Link>
+              </div>
+            ) : (
+              <p className="text-[12px] text-muted">No owner available.</p>
+            )}
+          </Panel>
+
+          {form && (
+            <Link
+              href={`/admin/forms/${form.id}`}
+              className="flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-3 text-[12px] font-medium text-ink shadow-xs transition-colors hover:border-line-strong"
+            >
+              <FileText className="h-4 w-4 text-muted" /> Open form record
+              <ArrowUpRight className="ml-auto h-3.5 w-3.5 text-faint" />
+            </Link>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const metadata = { title: "Response detail" };

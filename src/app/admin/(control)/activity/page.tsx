@@ -1,6 +1,48 @@
-import { db } from "@/db/client";
-import { auditEvents } from "@/db/schema";
-import { desc } from "drizzle-orm";
+import { adminData } from "@/lib/admin-data";
 import { AdminTable } from "@/components/admin/AdminTable";
+import { PageHeader, StatCard } from "@/components/ui";
 import { formatDateTime } from "@/lib/utils";
-export default async function Activity(){const events=await db.select().from(auditEvents).orderBy(desc(auditEvents.createdAt)).limit(500);return <div><div className="mb-6"><p className="text-xs text-zinc-500">Platform / Activity</p><h1 className="mt-1 text-2xl font-semibold">Activity logs</h1><p className="mt-1 text-sm text-zinc-500">Latest 500 recorded events. Read-only audit trail.</p></div><AdminTable columns={["Event","Actor","Target","Result","Timestamp"]} rows={events.map(e=>({id:e.id,status:e.result,cells:[e.eventType,e.actorType+(e.actorId?` · ${e.actorId.slice(0,12)}`:""),e.targetType+(e.targetId?` · ${e.targetId.slice(0,12)}`:""),e.result,formatDateTime(e.createdAt)]}))} filters={{label:"result",values:["success","failed"]}}/></div>}
+import { Activity, CheckCircle2, CircleAlert, UserCog } from "lucide-react";
+
+export default async function ActivityLog() {
+  const { events } = await adminData();
+  const success = events.filter((e) => e.result === "success").length;
+  const failures = events.length - success;
+  const adminEvents = events.filter((e) => e.actorType === "admin").length;
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Platform / Activity"
+        title="Activity logs"
+        description="Immutable audit trail of platform and account events."
+      />
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard label="Recorded events" value={events.length} icon={<Activity className="h-3.5 w-3.5" />} detail="Most recent 500" tone="brand" />
+        <StatCard label="Successful" value={success} icon={<CheckCircle2 className="h-3.5 w-3.5" />} detail="Completed actions" />
+        <StatCard label="Failures" value={failures} icon={<CircleAlert className="h-3.5 w-3.5" />} detail="Rejected or failed" />
+        <StatCard label="Admin actions" value={adminEvents} icon={<UserCog className="h-3.5 w-3.5" />} detail="Performed by admins" />
+      </div>
+
+      <AdminTable
+        columns={["Event", "Actor", "Target", "Result", "Timestamp"]}
+        rows={events.map((event) => ({
+          id: event.id,
+          status: event.result,
+          searchText: `${event.eventType} ${event.actorType} ${event.actorId ?? ""} ${event.targetType ?? ""} ${event.targetId ?? ""}`,
+          cells: [
+            event.eventType,
+            `${event.actorType}${event.actorId ? ` · ${event.actorId.slice(0, 10)}` : ""}`,
+            event.targetType ? `${event.targetType}${event.targetId ? ` · ${event.targetId.slice(0, 10)}` : ""}` : "—",
+            event.result,
+            formatDateTime(event.createdAt),
+          ],
+        }))}
+        filters={{ label: "results", values: ["success", "failure", "denied"] }}
+      />
+    </div>
+  );
+}
+
+export const metadata = { title: "Activity" };

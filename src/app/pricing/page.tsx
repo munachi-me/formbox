@@ -1,9 +1,163 @@
 import Link from "next/link";
-import { Navbar,Footer } from "@/components/Chrome";
-export const dynamic="force-dynamic";
-import { getCurrentUser } from "@/lib/auth";
 import { db } from "@/db/client";
 import { plans } from "@/db/schema";
-import { Check,ArrowRight } from "lucide-react";
-const descriptions={free:"Create and share forms with essential insights.",pro:"More room for independent creators.",business:"Built for future team workflows."};
-export default async function Pricing(){const user=await getCurrentUser();const definitions=await db.select().from(plans);return <><Navbar/><main className="min-h-[75vh] bg-zinc-50 px-4 py-16 dark:bg-zinc-950"><div className="mx-auto max-w-6xl"><div className="max-w-xl"><p className="text-xs font-semibold uppercase tracking-widest text-zinc-500">Plans</p><h1 className="mt-3 text-4xl font-semibold tracking-tight">Start free. Grow when you need to.</h1><p className="mt-4 text-base text-zinc-600 dark:text-zinc-400">Clear limits, no surprise charges. Paid subscriptions are not available yet.</p></div><div className="mt-10 grid gap-4 lg:grid-cols-3">{(["free","pro","business"] as const).map(id=>{const p=definitions.find(x=>x.id===id);if(!p)return null;return <section key={id} className="rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900"><div className="flex items-center justify-between"><h2 className="text-xl font-semibold capitalize">{id}</h2>{id!=="free"?<span className="rounded-full border border-zinc-300 px-2 py-1 text-xs dark:border-zinc-700">Coming Soon</span>:user?.planId===id?<span className="rounded-full bg-emerald-50 px-2 py-1 text-xs text-emerald-700">Current plan</span>:null}</div><p className="mt-2 min-h-10 text-sm text-zinc-500">{descriptions[id]}</p><p className="mt-5 text-3xl font-semibold">{id==="free"?"Free":"Coming Soon"}</p>{id==="free"?<Link className="mt-6 flex h-10 items-center justify-center gap-2 rounded-lg bg-zinc-950 text-sm font-medium text-white dark:bg-white dark:text-zinc-950" href={user?"/dashboard":"/register"}>{user?"Go to dashboard":"Get started"}<ArrowRight className="h-4 w-4"/></Link>:<p className="mt-6 flex h-10 items-center justify-center rounded-lg border border-zinc-200 text-sm text-zinc-500 dark:border-zinc-700">Subscriptions coming soon</p>}<ul className="mt-7 space-y-3 border-t border-zinc-100 pt-6 text-sm dark:border-zinc-800">{[["Forms",p.limits.forms],["Published forms",p.limits.publishedForms],["Questions per form",p.limits.questions],["Responses / calendar month (UTC)",p.limits.monthlyResponses],["Retained responses",p.limits.storedResponses],["Cover storage",`${Math.round(p.limits.storageBytes/1048576)} MB`],["AI requests / month",p.limits.monthlyAiRequests]].map(([label,value])=><li key={label} className="flex items-center justify-between gap-3"><span className="flex items-center gap-2"><Check className="h-4 w-4 text-emerald-600"/>{label}</span><strong className="tabular-nums">{value}</strong></li>)}</ul>{id!=="free"&&<p className="mt-5 text-xs leading-5 text-zinc-500">Proposed capacities are illustrative. Paid capabilities are not active or available to purchase.</p>}</section>})}</div><section className="mt-12 rounded-xl border border-zinc-200 bg-white p-6 dark:border-zinc-800 dark:bg-zinc-900"><h2 className="text-xl font-semibold">Frequently asked questions</h2><div className="mt-5 grid gap-6 text-sm md:grid-cols-3">{[["What happens at a response limit?","Existing responses remain available. New submissions stop until monthly usage resets in UTC or stored responses are manually removed."],["Do you delete older responses?","No. Your retained responses are never automatically deleted to enforce a plan limit."],["Can I upgrade now?","Not yet. Pro and Business subscriptions are coming soon; no checkout or payment is available."]].map(([q,a])=><div key={q}><h3 className="font-semibold">{q}</h3><p className="mt-2 leading-6 text-zinc-500">{a}</p></div>)}</div></section></div></main><Footer/></>}
+import { getCurrentUser } from "@/lib/auth";
+import { Footer, Navbar } from "@/components/Chrome";
+import { CtaBand, Eyebrow, FaqList, PricingGrid, Section, SectionHeading } from "@/components/marketing";
+import { Alert, Badge, Table, Td, Th } from "@/components/ui";
+import { Check, Minus } from "lucide-react";
+
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Pricing" };
+
+const FAQ = [
+  {
+    q: "What happens when I reach a limit?",
+    a: "Existing data stays available. New quota-consuming actions — creating a form, publishing another, adding questions, or accepting new responses — stop until usage resets or you free up space by deleting records.",
+  },
+  {
+    q: "Do you delete older responses automatically?",
+    a: "No. Retained responses are never deleted to enforce a limit. You stay in control of what is removed.",
+  },
+  {
+    q: "Can I upgrade today?",
+    a: "Not yet. Pro and Business are defined and enforced, but there is no checkout or payment provider. Only a separately authenticated administrator can assign a plan.",
+  },
+  {
+    q: "Are the Pro and Business capacities guaranteed?",
+    a: "They are proposed capacities shown for transparency. They are not for sale and may change before subscriptions launch.",
+  },
+];
+
+const FEATURE_ROWS: { label: string; key: "basicAnalytics" | "csvExport" | "advancedAnalytics" | "removeBranding" | "customThemes" | "ai" | "teams" }[] = [
+  { label: "Response analytics", key: "basicAnalytics" },
+  { label: "CSV export", key: "csvExport" },
+  { label: "Advanced analytics", key: "advancedAnalytics" },
+  { label: "Remove FormBox branding", key: "removeBranding" },
+  { label: "Custom themes", key: "customThemes" },
+  { label: "AI assistance", key: "ai" },
+  { label: "Team workflows", key: "teams" },
+];
+
+export default async function Pricing() {
+  const user = await getCurrentUser();
+  const definitions = await db.select().from(plans);
+  const ordered = ["free", "pro", "business"]
+    .map((id) => definitions.find((p) => p.id === id))
+    .filter(Boolean) as typeof definitions;
+
+  return (
+    <>
+      <Navbar />
+      <main>
+        <Section className="pb-12 pt-14 sm:pt-20">
+          <div className="mx-auto max-w-2xl text-center">
+            <Eyebrow>Plans</Eyebrow>
+            <h1 className="mt-5 text-balance text-[36px] font-semibold leading-[1.06] tracking-[-0.04em] text-ink sm:text-[52px]">
+              Simple plans.{" "}
+              <span className="font-serif font-normal italic text-brand-strong dark:text-brand">
+                Honest limits.
+              </span>
+            </h1>
+            <p className="mx-auto mt-4 max-w-lg text-[14px] leading-7 text-muted">
+              Start free and stay free during launch. Every limit below is enforced by the server
+              and visible in your workspace.
+            </p>
+          </div>
+        </Section>
+
+        <Section className="pb-14">
+          <PricingGrid definitions={definitions} currentPlan={user?.planId} />
+          <div className="mt-4">
+            <Alert tone="info" title="Subscriptions are not available yet">
+              Pro and Business are defined so limits are explicit, not so they can be sold today.
+              No payment provider or checkout exists in this release.
+            </Alert>
+          </div>
+        </Section>
+
+        <Section className="pb-20">
+          <SectionHeading
+            eyebrow="Compare"
+            title="Every entitlement, side by side."
+            description="These values come from the plan definitions stored in the database, not from this page."
+          />
+          <div className="mt-8 overflow-hidden rounded-xl border border-line bg-surface">
+            <Table minWidth="min-w-[720px]">
+              <thead>
+                <tr>
+                  <Th className="w-[38%]">Entitlement</Th>
+                  {ordered.map((plan) => (
+                    <Th key={plan.id} align="center">
+                      <span className="capitalize text-ink">{plan.id}</span>
+                      {user?.planId === plan.id && (
+                        <Badge tone="success" className="ml-1.5">You</Badge>
+                      )}
+                    </Th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ["Forms", "forms"],
+                  ["Published forms", "publishedForms"],
+                  ["Questions per form", "questions"],
+                  ["Responses per calendar month (UTC)", "monthlyResponses"],
+                  ["Retained responses", "storedResponses"],
+                  ["AI requests per month", "monthlyAiRequests"],
+                ].map(([label, key]) => (
+                  <tr key={key} className="hover:bg-subtle/50">
+                    <Td className="text-[12.5px] text-muted">{label}</Td>
+                    {ordered.map((plan) => (
+                      <Td key={plan.id} align="center" className="font-medium tabular-nums">
+                        {plan.limits[key as keyof typeof plan.limits]}
+                      </Td>
+                    ))}
+                  </tr>
+                ))}
+                <tr className="hover:bg-subtle/50">
+                  <Td className="text-[12.5px] text-muted">Tracked cover storage</Td>
+                  {ordered.map((plan) => (
+                    <Td key={plan.id} align="center" className="font-medium tabular-nums">
+                      {Math.round(plan.limits.storageBytes / 1048576)} MB
+                    </Td>
+                  ))}
+                </tr>
+                {FEATURE_ROWS.map((row) => (
+                  <tr key={row.key} className="hover:bg-subtle/50">
+                    <Td className="text-[12.5px] text-muted">{row.label}</Td>
+                    {ordered.map((plan) => (
+                      <Td key={plan.id} align="center">
+                        {plan.features[row.key] ? (
+                          <Check className="mx-auto h-4 w-4 text-brand" />
+                        ) : (
+                          <Minus className="mx-auto h-4 w-4 text-faint" />
+                        )}
+                      </Td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          </div>
+          <p className="mt-3 text-[11.5px] text-faint">
+            Plan definitions can be edited by an administrator from the control center. Changes are
+            audited. <Link href="/terms" className="underline decoration-line-strong underline-offset-4 hover:text-ink">Read the terms</Link>.
+          </p>
+        </Section>
+
+        <Section className="pb-20">
+          <div className="grid gap-10 lg:grid-cols-[0.7fr_1.3fr]">
+            <SectionHeading eyebrow="FAQ" title="Before you start." />
+            <FaqList items={FAQ} />
+          </div>
+        </Section>
+
+        <Section className="pb-20">
+          <CtaBand />
+        </Section>
+      </main>
+      <Footer />
+    </>
+  );
+}

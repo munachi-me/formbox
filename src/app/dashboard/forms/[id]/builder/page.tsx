@@ -13,3 +13,5 @@ export default async function BuilderPage({params}:{params:Promise<{id:string}>}
   configured.aiGateway?fetch(`${env.NEON_AI_GATEWAY_BASE_URL}/v1/models`,{headers:{Authorization:`Bearer ${env.NEON_AI_GATEWAY_TOKEN}`},signal:AbortSignal.timeout(4000)}).then(r=>r.ok,()=>false):Promise.resolve(false),
  ]);
  const account=await usageFor(form.ownerId);return <Builder questionLimit={account.limits.questions} initialForm={form} initialQuestions={qs} aiAvailable={aiReady} storageAvailable={storageReady}/>}
+
+export const metadata = { title: "Builder" };

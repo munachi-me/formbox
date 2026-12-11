@@ -1,12 +1,299 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { db } from "@/db/client";
-import { users,forms,responses,auditEvents } from "@/db/schema";
-import { safeId } from "@/lib/api";
-import { formatDateTime } from "@/lib/utils";
-import { MemberEditor } from "@/components/admin/AdminEditors";
+import { adminData } from "@/lib/admin-data";
 import { usageFor } from "@/lib/usage";
+import { MemberEditor } from "@/components/admin/AdminEditors";
 import { PlanAssignment } from "@/components/admin/PlanAssignment";
-import { Badge } from "@/components/ui";
-export default async function Member({params,searchParams}:{params:Promise<{memberId:string}>;searchParams:Promise<{tab?:string}>}){const {memberId:id}=await params,{tab="overview"}=await searchParams;if(!safeId(id))notFound();const [m]=await db.select({id:users.id,name:users.name,email:users.email,createdAt:users.createdAt,suspendedAt:users.suspendedAt,updatedAt:users.updatedAt}).from(users).where(eq(users.id,id));if(!m)notFound();const account=await usageFor(id);const fs=await db.select().from(forms).where(eq(forms.ownerId,id)),allRs=await db.select().from(responses),rs=allRs.filter(r=>fs.some(f=>f.id===r.formId)),events=await db.select().from(auditEvents);const activity=events.filter(e=>e.actorId===id||e.targetId===id||fs.some(f=>f.id===e.targetId)).sort((a,b)=>+b.createdAt-+a.createdAt).slice(0,50);return <div><Link href="/admin/members" className="text-xs text-brand-600">← All members</Link><div className="mb-6 mt-3 flex items-center gap-3"><h1 className="text-2xl font-semibold">{m.name}</h1><Badge tone={m.suspendedAt?"red":"green"}>{m.suspendedAt?"suspended":"active"}</Badge></div><div className="grid gap-5 lg:grid-cols-[1fr_300px]"><div><div className="mb-4 flex flex-wrap gap-2">{["overview","forms","responses","activity"].map(t=><Link key={t} href={`?tab=${t}`} className={`rounded-md px-3 py-2 text-xs font-medium ${tab===t?"bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900":"border border-zinc-200 dark:border-zinc-800"}`}>{t[0].toUpperCase()+t.slice(1)}</Link>)}</div><div className="rounded-lg border border-zinc-200 bg-white p-5 text-sm dark:border-zinc-800 dark:bg-zinc-900">{tab==="overview"?<dl className="grid gap-4 sm:grid-cols-2">{[["Email",m.email],["Joined",formatDateTime(m.createdAt)],["Forms",String(fs.length)],["Published",String(fs.filter(f=>f.status==="published").length)],["Responses on owned forms",String(rs.length)],["Tracked cover storage",`${fs.reduce((n,f)=>n+(f.coverSize??0),0)} bytes`],["Last activity",formatDateTime(activity[0]?.createdAt??m.updatedAt)]].map(([k,v])=><div key={k}><dt className="text-xs text-zinc-500">{k}</dt><dd className="mt-1 font-medium">{v}</dd></div>)}</dl>:tab==="forms"?fs.length?fs.map(f=><Link key={f.id} href={`/admin/forms/${f.id}`} className="flex justify-between border-b border-zinc-100 py-3 text-xs last:border-0 dark:border-zinc-800"><span>{f.title}</span><Badge tone={f.status==="published"?"green":"zinc"}>{f.status}</Badge></Link>):"No forms yet.":tab==="responses"?rs.length?rs.slice(0,50).map(r=><Link key={r.id} href={`/admin/responses/${r.id}`} className="flex justify-between border-b border-zinc-100 py-3 text-xs last:border-0 dark:border-zinc-800"><span>{fs.find(f=>f.id===r.formId)?.title} · {r.respondentEmail??"Anonymous respondent"}</span><span className="text-zinc-500">{formatDateTime(r.submittedAt)}</span></Link>):"No responses on this member’s forms.":activity.length?activity.map(e=><p key={e.id} className="border-b border-zinc-100 py-3 text-xs last:border-0 dark:border-zinc-800">{e.eventType} · {formatDateTime(e.createdAt)}</p>):"No recorded activity."}</div></div><div className="space-y-4"><div className="rounded-lg border border-zinc-200 bg-white p-4 text-sm dark:border-zinc-800 dark:bg-zinc-900"><h2 className="font-semibold">Plan & usage</h2><PlanAssignment memberId={id} current={account.plan}/>{Object.entries(account.usage).map(([key,value])=><p key={key} className="mt-2 flex justify-between text-xs"><span>{key}</span><span>{value} / {account.limits[key as keyof typeof account.limits]}</span></p>)}</div><MemberEditor member={{id:m.id,name:m.name,email:m.email,suspended:!!m.suspendedAt}}/></div></div></div>}
+import { AdminTable } from "@/components/admin/AdminTable";
+import {
+  Badge,
+  PageHeader,
+  Panel,
+  Progress,
+  StatusBadge,
+  Table,
+  Td,
+  Th,
+  Tr,
+} from "@/components/ui";
+import { formatDate, formatDateTime } from "@/lib/utils";
+import { ArrowLeft, ArrowUpRight, Activity, CreditCard, Mail } from "lucide-react";
+
+const TABS = [
+  { id: "overview", label: "Overview" },
+  { id: "forms", label: "Forms" },
+  { id: "responses", label: "Responses" },
+  { id: "activity", label: "Activity" },
+];
+
+const USAGE_FIELDS = [
+  { key: "forms", label: "Forms" },
+  { key: "publishedForms", label: "Published forms" },
+  { key: "monthlyResponses", label: "Responses this month" },
+  { key: "storedResponses", label: "Stored responses" },
+  { key: "storageBytes", label: "Cover storage" },
+] as const;
+
+export default async function MemberDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ memberId: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
+  const { memberId } = await params;
+  const { tab = "overview" } = await searchParams;
+  const { members, allForms, allResponses, allAnswers, events } = await adminData();
+  const member = members.find((m) => m.id === memberId);
+  if (!member) notFound();
+
+  const forms = allForms.filter((f) => f.ownerId === member.id);
+  const ids = new Set(forms.map((f) => f.id));
+  const responses = allResponses.filter((r) => ids.has(r.formId));
+  const activity = events.filter((e) => e.actorId === member.id).slice(0, 12);
+  const { usage, limits } = await usageFor(member.id);
+
+  return (
+    <div className="space-y-5">
+      <Link
+        href="/admin/members"
+        className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted transition-colors hover:text-ink"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" /> All members
+      </Link>
+
+      <PageHeader
+        eyebrow="Platform / Members"
+        title={member.name}
+        description={member.email}
+        actions={
+          <>
+            <StatusBadge status={member.suspendedAt ? "suspended" : "active"} />
+            <Badge tone="brand" className="capitalize">{member.planId} plan</Badge>
+          </>
+        }
+      />
+
+      <div className="flex gap-1 border-b border-line">
+        {TABS.map((item) => (
+          <Link
+            key={item.id}
+            href={`/admin/members/${member.id}?tab=${item.id}`}
+            className={
+              tab === item.id
+                ? "border-b-2 border-brand px-3 py-2 text-[12px] font-semibold text-brand-strong dark:text-brand"
+                : "border-b-2 border-transparent px-3 py-2 text-[12px] font-medium text-muted hover:text-ink"
+            }
+          >
+            {item.label}
+          </Link>
+        ))}
+      </div>
+
+      {tab === "overview" && (
+        <div className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
+          <div className="space-y-4">
+            <Panel title="Plan usage" description="Server-enforced entitlements for this account">
+              <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                {USAGE_FIELDS.map((field) => {
+                  const value = usage[field.key];
+                  const max = limits[field.key];
+                  const ratio = max > 0 ? value / max : 0;
+                  return (
+                    <div key={field.key}>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-[11.5px] text-muted">{field.label}</span>
+                        <span className="text-[11px] tabular-nums text-ink">
+                          {field.key === "storageBytes"
+                            ? `${(value / 1048576).toFixed(1)} MB`
+                            : value}
+                          <span className="text-faint">
+                            {" / "}
+                            {field.key === "storageBytes"
+                              ? `${(max / 1048576).toFixed(0)} MB`
+                              : max}
+                          </span>
+                        </span>
+                      </div>
+                      <Progress
+                        className="mt-1.5"
+                        value={ratio}
+                        tone={ratio >= 1 ? "danger" : ratio >= 0.85 ? "warning" : "brand"}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+            </Panel>
+
+            <Panel
+              title="Recent forms"
+              description={`${forms.length} form${forms.length === 1 ? "" : "s"} owned`}
+              flush
+              actions={
+                <Link href={`/admin/members/${member.id}?tab=forms`} className="text-[11.5px] font-medium text-brand-strong hover:underline dark:text-brand">
+                  View all
+                </Link>
+              }
+            >
+              {forms.length ? (
+                <Table minWidth="min-w-[520px]">
+                  <thead>
+                    <tr>
+                      <Th>Form</Th>
+                      <Th>Status</Th>
+                      <Th align="right">Responses</Th>
+                      <Th>Updated</Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {forms.slice(0, 5).map((form) => (
+                      <Tr key={form.id}>
+                        <Td>
+                          <Link href={`/admin/forms/${form.id}`} className="block max-w-[220px] truncate font-medium text-ink hover:text-brand-strong dark:hover:text-brand">
+                            {form.title}
+                          </Link>
+                        </Td>
+                        <Td><StatusBadge status={form.status} /></Td>
+                        <Td align="right" className="tabular-nums text-muted">
+                          {responses.filter((r) => r.formId === form.id).length}
+                        </Td>
+                        <Td className="whitespace-nowrap text-[11.5px] text-muted">{formatDate(form.updatedAt)}</Td>
+                      </Tr>
+                    ))}
+                  </tbody>
+                </Table>
+              ) : (
+                <div className="px-5 py-10 text-center text-[12px] text-muted">No forms yet.</div>
+              )}
+            </Panel>
+
+            <Panel title="Recent responses" description="Latest submissions across this account" flush>
+              {responses.length ? (
+                <ul className="divide-y divide-line">
+                  {responses.slice(0, 5).map((response) => (
+                    <li key={response.id}>
+                      <Link
+                        href={`/admin/responses/${response.id}`}
+                        className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-subtle/60 sm:px-5"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-[11.5px] font-medium text-ink">
+                            {forms.find((f) => f.id === response.formId)?.title ?? "Deleted form"}
+                          </span>
+                          <span className="block truncate text-[10px] text-faint">
+                            {response.respondentEmail ?? "Anonymous"}
+                          </span>
+                        </span>
+                        <span className="shrink-0 text-[10px] text-faint">{formatDateTime(response.submittedAt)}</span>
+                        <ArrowUpRight className="h-3 w-3 shrink-0 text-faint" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="px-5 py-10 text-center text-[12px] text-muted">No responses yet.</div>
+              )}
+            </Panel>
+          </div>
+
+          <div className="space-y-4">
+            <Panel title="Account details">
+              <dl className="space-y-3 text-[12px]">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted">Member ID</dt>
+                  <dd className="font-mono text-[10.5px] text-ink">{member.id.slice(0, 12)}…</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-muted">Joined</dt>
+                  <dd className="text-ink">{formatDate(member.createdAt)}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="flex items-center gap-1.5 text-muted"><Mail className="h-3 w-3" /> Email</dt>
+                  <dd className="max-w-[190px] truncate text-ink">{member.email}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="flex items-center gap-1.5 text-muted"><CreditCard className="h-3 w-3" /> Plan</dt>
+                  <dd className="capitalize text-ink">{member.planId}</dd>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="flex items-center gap-1.5 text-muted"><Activity className="h-3 w-3" /> State</dt>
+                  <dd className="text-ink">{member.suspendedAt ? "Suspended" : "Active"}</dd>
+                </div>
+              </dl>
+            </Panel>
+            <Panel title="Plan assignment" description="Change the member's entitlements">
+              <PlanAssignment memberId={member.id} current={member.planId} />
+            </Panel>
+            <MemberEditor
+              member={{ id: member.id, name: member.name, email: member.email, suspended: !!member.suspendedAt }}
+            />
+          </div>
+        </div>
+      )}
+
+      {tab === "forms" && (
+        <AdminTable
+          columns={["Form", "Status", "Responses", "Created", "Updated"]}
+          rows={forms.map((form) => ({
+            id: form.id,
+            href: `/admin/forms/${form.id}`,
+            status: form.status,
+            cells: [
+              form.title,
+              form.status,
+              String(responses.filter((r) => r.formId === form.id).length),
+              formatDate(form.createdAt),
+              formatDate(form.updatedAt),
+            ],
+          }))}
+          actionKind="forms"
+          filters={{ label: "status", values: ["draft", "published", "archived"] }}
+        />
+      )}
+
+      {tab === "responses" && (
+        <AdminTable
+          columns={["Form", "Respondent", "Submitted", "Answers"]}
+          rows={responses.map((response) => ({
+            id: response.id,
+            href: `/admin/responses/${response.id}`,
+            cells: [
+              forms.find((f) => f.id === response.formId)?.title ?? "Deleted form",
+              response.respondentEmail ?? "Anonymous",
+              formatDateTime(response.submittedAt),
+              String(allAnswers.filter((a) => a.responseId === response.id).length),
+            ],
+          }))}
+          actionKind="responses"
+        />
+      )}
+
+      {tab === "activity" && (
+        <Panel title="Activity" description="Events recorded for this member" flush>
+          {activity.length ? (
+            <ul className="divide-y divide-line">
+              {activity.map((event) => (
+                <li key={event.id} className="flex items-start justify-between gap-3 px-4 py-2.5 sm:px-5">
+                  <div className="min-w-0">
+                    <p className="truncate text-[11.5px] font-medium text-ink">
+                      {event.eventType.replaceAll(".", " · ")}
+                    </p>
+                    <p className="text-[10px] text-faint">
+                      {event.actorType} · {formatDateTime(event.createdAt)}
+                    </p>
+                  </div>
+                  <Badge tone={event.result === "success" ? "success" : "danger"}>{event.result}</Badge>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <div className="px-5 py-12 text-center text-[12px] text-muted">No recorded activity.</div>
+          )}
+        </Panel>
+      )}
+    </div>
+  );
+}
+
+export const metadata = { title: "Member detail" };

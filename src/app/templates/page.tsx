@@ -1,6 +1,53 @@
-import Link from "next/link";
-import { Navbar, Footer } from "@/components/Chrome";
+import { Footer, Navbar } from "@/components/Chrome";
+import { CtaBand, Eyebrow, Section, SectionHeading } from "@/components/marketing";
+import { TemplateShowcase } from "@/components/TemplateShowcase";
+import { getCurrentUser } from "@/lib/auth";
 import { TEMPLATES } from "@/lib/templates";
-import { ArrowRight, Mail, CalendarDays, MessageSquare, Briefcase, GraduationCap, ClipboardList, Star, ShoppingBag } from "lucide-react";
-const icons=[Mail,CalendarDays,MessageSquare,Briefcase,GraduationCap,ClipboardList,Star,ShoppingBag];
-export default function Templates(){return <><Navbar/><main className="min-h-[75vh] bg-zinc-50 px-4 py-20 dark:bg-zinc-950"><div className="mx-auto max-w-7xl"><div className="text-center"><p className="text-xs font-semibold uppercase tracking-widest text-brand-600">Template library</p><h1 className="mt-4 text-4xl font-semibold tracking-tight">A head start for every idea.</h1><p className="mt-4 text-sm text-zinc-500">Real, editable templates. Choose one and make it yours.</p></div><div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{TEMPLATES.map((t,i)=>{const Icon=icons[i];return <div key={t.id} className="rounded-xl border border-zinc-200 bg-white p-6 transition-all hover:shadow-md dark:border-zinc-800 dark:bg-zinc-900"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-900/30"><Icon className="h-5 w-5"/></div><p className="mt-5 text-[11px] font-semibold uppercase tracking-wider text-brand-600">{t.category}</p><h2 className="mt-1 text-base font-semibold">{t.name}</h2><p className="mt-2 min-h-[40px] text-xs leading-5 text-zinc-500">{t.description}</p><div className="mt-5 border-t border-zinc-100 pt-4 dark:border-zinc-800"><p className="text-xs text-zinc-400">{t.questions.length} ready-to-use questions</p><Link href="/register" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-brand-600 hover:underline">Use template <ArrowRight className="h-4 w-4"/></Link></div></div>})}</div></div></main><Footer/></>}
+
+export const metadata = { title: "Templates" };
+
+export default async function Templates() {
+  const user = await getCurrentUser();
+
+  return (
+    <>
+      <Navbar />
+      <main>
+        <Section className="pb-12 pt-14 sm:pt-20">
+          <div className="mx-auto max-w-2xl text-center">
+            <Eyebrow>Template library</Eyebrow>
+            <h1 className="mt-5 text-balance text-[36px] font-semibold leading-[1.06] tracking-[-0.04em] text-ink sm:text-[52px]">
+              A head start for{" "}
+              <span className="font-serif font-normal italic text-brand-strong dark:text-brand">
+                every idea
+              </span>
+              .
+            </h1>
+            <p className="mx-auto mt-4 max-w-lg text-[14px] leading-7 text-muted">
+              Real, editable structures built from the same twelve question types. Choose one and
+              make it yours.
+            </p>
+          </div>
+        </Section>
+
+        <Section className="pb-20">
+          <TemplateShowcase templates={TEMPLATES} signedIn={!!user} />
+        </Section>
+
+        <Section className="pb-20">
+          <SectionHeading
+            align="center"
+            eyebrow="Built in"
+            title="Twelve question types. One consistent canvas."
+            description="Short and long text, choice, dropdown, email, number, phone, date, rating, linear scale, and yes/no."
+          />
+        </Section>
+
+        <Section className="pb-20">
+          <CtaBand />
+        </Section>
+      </main>
+      <Footer />
+    </>
+  );
+}

@@ -1,5 +1,124 @@
 "use client";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { PlanLimits,PlanFeatures } from "@/db/schema";
-export function PlanEditor({id,limits,features}:{id:string;limits:PlanLimits;features:PlanFeatures}){const router=useRouter();const [l,setL]=useState(limits),[f,setF]=useState(features),[busy,setBusy]=useState(false),[message,setMessage]=useState("");async function save(e:React.FormEvent){e.preventDefault();setBusy(true);setMessage("");try{const res=await fetch("/api/admin/plans",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,limits:l,features:f})});const data=await res.json();if(!res.ok)throw new Error(data.error||"Could not save");setMessage("Changes saved and recorded in activity.");router.refresh()}catch(err){setMessage(err instanceof Error?err.message:"Save failed")}finally{setBusy(false)}}return <form onSubmit={save} className="space-y-4"><div className="grid gap-3 sm:grid-cols-2">{(Object.keys(l) as (keyof PlanLimits)[]).map(key=><label className="text-xs text-zinc-600 dark:text-zinc-300" key={key}>{key}<input type="number" min="0" max="1000000000" required value={l[key]} onChange={e=>setL({...l,[key]:Number(e.target.value)})} className="mt-1 w-full rounded-md border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"/></label>)}</div><div className="grid gap-2 sm:grid-cols-2">{(Object.keys(f) as (keyof PlanFeatures)[]).map(key=><label key={key} className="flex items-center gap-2 text-xs"><input type="checkbox" checked={f[key]} onChange={e=>setF({...f,[key]:e.target.checked})}/>{key}</label>)}</div><div className="flex items-center gap-3"><button disabled={busy} className="rounded-md bg-zinc-900 px-4 py-2 text-sm text-white disabled:opacity-50 dark:bg-zinc-100 dark:text-zinc-900">{busy?"Saving…":"Save entitlements"}</button><span role="status" className="text-xs text-zinc-500">{message}</span></div></form>}
+import type { PlanFeatures, PlanLimits } from "@/db/schema";
+import { Button, Input, Label, Switch } from "@/components/ui";
+import { useToast } from "@/components/Toast";
+import { Check } from "lucide-react";
+
+const LIMIT_LABELS: Record<keyof PlanLimits, { label: string; hint?: string }> = {
+  forms: { label: "Forms" },
+  publishedForms: { label: "Published forms" },
+  questions: { label: "Questions per form" },
+  monthlyResponses: { label: "Responses per month" },
+  storedResponses: { label: "Retained responses" },
+  fileQuestions: { label: "File questions" },
+  fileBytes: { label: "File bytes", hint: "Per file" },
+  storageBytes: { label: "Cover storage", hint: "Bytes" },
+  monthlyAiRequests: { label: "AI requests / month" },
+};
+
+const FEATURE_LABELS: Record<keyof PlanFeatures, string> = {
+  basicAnalytics: "Basic analytics",
+  csvExport: "CSV export",
+  advancedAnalytics: "Advanced analytics",
+  removeBranding: "Remove branding",
+  customThemes: "Custom themes",
+  ai: "AI assistance",
+  teams: "Team workflows",
+};
+
+export function PlanEditor({
+  id,
+  limits,
+  features,
+}: {
+  id: string;
+  limits: PlanLimits;
+  features: PlanFeatures;
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [l, setL] = useState(limits);
+  const [f, setF] = useState(features);
+  const [busy, setBusy] = useState(false);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    try {
+      const res = await fetch("/api/admin/plans", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, limits: l, features: f }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not save");
+      toast("Entitlements saved and recorded in activity");
+      router.refresh();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "Save failed", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="space-y-5">
+      <div>
+        <p className="mb-2 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-faint">
+          Limits
+        </p>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {(Object.keys(l) as (keyof PlanLimits)[]).map((key) => (
+            <div key={key}>
+              <Label htmlFor={`${id}-${key}`} hint={LIMIT_LABELS[key]?.hint}>
+                {LIMIT_LABELS[key]?.label ?? key}
+              </Label>
+              <Input
+                id={`${id}-${key}`}
+                type="number"
+                min="0"
+                max="1000000000"
+                required
+                value={l[key]}
+                onChange={(e) => setL({ ...l, [key]: Number(e.target.value) })}
+              />
+              {(key === "fileBytes" || key === "storageBytes") && (
+                <p className="mt-1 text-[10px] tabular-nums text-faint">
+                  ≈ {(l[key] / 1048576).toFixed(l[key] % 1048576 === 0 ? 0 : 1)} MB
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <p className="mb-2 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-faint">
+          Features
+        </p>
+        <div className="grid gap-x-6 gap-y-1 rounded-lg border border-line bg-canvas/40 p-3 sm:grid-cols-2">
+          {(Object.keys(f) as (keyof PlanFeatures)[]).map((key) => (
+            <Switch
+              key={key}
+              label={FEATURE_LABELS[key] ?? key}
+              checked={f[key]}
+              onChange={(value) => setF({ ...f, [key]: value })}
+            />
+          ))}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3 border-t border-line pt-4">
+        <Button type="submit" loading={busy} size="sm">
+          <Check className="h-3.5 w-3.5" /> Save entitlements
+        </Button>
+        <p className="text-[10.5px] text-faint">
+          Changes apply immediately to every account on this plan.
+        </p>
+      </div>
+    </form>
+  );
+}

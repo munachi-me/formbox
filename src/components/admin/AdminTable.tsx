@@ -1,21 +1,374 @@
 "use client";
-import { useMemo,useState } from "react";
+
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Search,MoreHorizontal,ChevronLeft,ChevronRight } from "lucide-react";
-import { Badge,Button,Input,Modal,Select } from "@/components/ui";
+import {
+  Checkbox,
+  ConfirmDialog,
+  EmptyState,
+  Button,
+  Pagination,
+  RowMenu,
+  SearchInput,
+  Select,
+  StatusBadge,
+  Table,
+  Td,
+  Th,
+  Tr,
+} from "@/components/ui";
 import { useToast } from "@/components/Toast";
-export type TableRow={id:string;cells:string[];href?:string;status?:string;searchText?:string};
-export type TableAction={label:string;method:"PATCH"|"POST"|"DELETE";path:string;body?:object;destructive?:boolean};
-export function AdminTable({columns,rows,actions=()=>[],exportUrl,filters,bulkAction,actionKind}:{columns:string[];rows:TableRow[];actions?:(row:TableRow)=>TableAction[];exportUrl?:string;bulkAction?:TableAction;actionKind?:"members"|"forms"|"responses";filters?:{label:string;values:string[]}}){const [query,setQuery]=useState(""),[filter,setFilter]=useState("all"),[sort,setSort]=useState("newest"),[page,setPage]=useState(1),[selected,setSelected]=useState<string[]>([]),[menu,setMenu]=useState<string|null>(null),[confirm,setConfirm]=useState<{row:TableRow;action:TableAction}|null>(null),[busy,setBusy]=useState(false),[bulkConfirm,setBulkConfirm]=useState(false);const router=useRouter(),{toast}=useToast();const filtered=useMemo(()=>{const r=rows.filter(row=>(filter==="all"||row.status===filter)&&(`${row.cells.join(" ")} ${row.searchText??""}`.toLowerCase().includes(query.toLowerCase())));return sort==="oldest"?r.reverse():r},[rows,filter,query,sort]);const size=20,pages=Math.max(1,Math.ceil(filtered.length/size)),visible=filtered.slice((page-1)*size,page*size);
- async function perform(row:TableRow,action:TableAction){setBusy(true);try{const r=await fetch(action.path,{method:action.method,headers:{"Content-Type":"application/json"},...(action.body?{body:JSON.stringify(action.body)}:{})});const data=await r.json();if(!r.ok)throw new Error(data.error??"Action failed");toast(`${action.label} completed`);setConfirm(null);setMenu(null);router.refresh()}catch(e){toast(e instanceof Error?e.message:"Action failed","error")}finally{setBusy(false)}}
- async function performBulk(){if(!bulkAction)return;setBusy(true);let done=0;for(const id of selected){try{const r=await fetch(bulkAction.path.replace(":id",id),{method:bulkAction.method,headers:{"Content-Type":"application/json"},...(bulkAction.body?{body:JSON.stringify(bulkAction.body)}:{})});if(r.ok)done++}catch{}}setBusy(false);setBulkConfirm(false);setSelected([]);toast(`${done} of ${selected.length} records updated`,done===selected.length?"success":"error");router.refresh()}
- const rowActions=(r:TableRow):TableAction[]=>{
-  if(actionKind==="members")return [{label:r.status==="suspended"?"Reactivate":"Suspend",method:"PATCH",path:`/api/admin/members/${r.id}`,body:{suspended:r.status!=="suspended"},destructive:r.status!=="suspended"},{label:"Delete member",method:"DELETE",path:`/api/admin/members/${r.id}`,destructive:true}];
-  if(actionKind==="forms")return [{label:"Duplicate",method:"POST",path:`/api/admin/forms/${r.id}`},{label:r.status==="published"?"Unpublish":r.status==="archived"?"Restore":"Publish",method:"PATCH",path:`/api/admin/forms/${r.id}`,body:{status:r.status==="published"||r.status==="archived"?"draft":"published"}},{label:"Archive",method:"PATCH",path:`/api/admin/forms/${r.id}`,body:{status:"archived"}},{label:"Delete form",method:"DELETE",path:`/api/admin/forms/${r.id}`,destructive:true}];
-  if(actionKind==="responses")return [{label:"Delete response",method:"DELETE",path:`/api/admin/responses/${r.id}`,destructive:true}];
-  return actions(r);
- };
- const act=(row:TableRow)=><div className="relative text-right"><button aria-label="Row actions" onClick={()=>setMenu(menu===row.id?null:row.id)} className="rounded-md p-1.5 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"><MoreHorizontal className="h-4 w-4"/></button>{menu===row.id&&<><button className="fixed inset-0 z-20" onClick={()=>setMenu(null)} aria-label="Close actions"/><div className="absolute right-0 top-8 z-30 min-w-36 rounded-md border border-zinc-200 bg-white p-1 text-left shadow-xl dark:border-zinc-700 dark:bg-zinc-900">{row.href&&<Link href={row.href} onClick={()=>setMenu(null)} className="block rounded px-3 py-2 text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800">View details</Link>}{rowActions(row).map(a=><button key={a.label} onClick={()=>{setMenu(null);if(a.destructive)setConfirm({row,action:a});else void perform(row,a)}} className={`block w-full rounded px-3 py-2 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800 ${a.destructive?"text-red-600":""}`}>{a.label}</button>)}</div></>}</div>;
- return <div className="space-y-4"><div className="flex flex-wrap gap-2"><div className="relative min-w-[200px] flex-1 sm:max-w-xs"><Search className="absolute left-3 top-3 h-4 w-4 text-zinc-400"/><Input placeholder="Search records" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} className="pl-9"/></div>{filters&&<Select className="w-auto" value={filter} onChange={e=>{setFilter(e.target.value);setPage(1)}}><option value="all">All {filters.label}</option>{filters.values.map(v=><option key={v} value={v}>{v}</option>)}</Select>}<Select className="w-auto" value={sort} onChange={e=>setSort(e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></Select>{exportUrl&&<a href={exportUrl} className="inline-flex items-center rounded-md border border-zinc-300 px-3 text-xs font-medium hover:bg-zinc-100 dark:border-zinc-700">Export CSV</a>}</div>{selected.length>0&&<div className="flex items-center gap-2 rounded-md bg-brand-50 px-3 py-2 text-xs dark:bg-brand-950/30"><span className="font-semibold">{selected.length} selected</span>{bulkAction&&<Button size="sm" variant={bulkAction.destructive?"danger":"outline"} onClick={()=>setBulkConfirm(true)}>{bulkAction.label} selected</Button>}<button onClick={()=>setSelected([])} className="ml-auto text-brand-700 hover:underline">Clear</button></div>}<div className="overflow-x-auto rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"><table className="w-full min-w-[650px] text-left text-xs"><thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40"><tr><th className="w-10 px-3 py-3"><input type="checkbox" aria-label="Select page" checked={visible.length>0&&visible.every(r=>selected.includes(r.id))} onChange={e=>setSelected(e.target.checked?[...new Set([...selected,...visible.map(r=>r.id)])]:selected.filter(id=>!visible.some(r=>r.id===id)))} className="accent-brand-600"/></th>{columns.map(x=><th key={x} className="px-3 py-3">{x}</th>)}<th className="px-3 py-3 text-right">Actions</th></tr></thead><tbody>{visible.map(row=><tr key={row.id} className="border-b border-zinc-100 last:border-0 hover:bg-zinc-50 dark:border-zinc-800 dark:hover:bg-zinc-800/40"><td className="px-3 py-3"><input type="checkbox" checked={selected.includes(row.id)} onChange={()=>setSelected(v=>v.includes(row.id)?v.filter(x=>x!==row.id):[...v,row.id])} aria-label={`Select ${row.cells[0]}`} className="accent-brand-600"/></td>{row.cells.map((cell,i)=><td key={i} className="max-w-64 truncate px-3 py-3">{i===0&&row.href?<Link href={row.href} className="font-medium hover:text-brand-600">{cell}</Link>:cell===row.status?<Badge tone={cell==="published"||cell==="active"?"green":cell==="suspended"?"red":cell==="archived"?"amber":"zinc"}>{cell}</Badge>:cell}</td>)}<td className="px-3">{act(row)}</td></tr>)}</tbody></table>{!visible.length&&<p className="p-10 text-center text-xs text-zinc-500">No matching records.</p>}</div><div className="flex items-center justify-between text-xs text-zinc-500"><span>{filtered.length} records · Page {page} of {pages}</span><div className="flex gap-2"><Button size="sm" variant="outline" disabled={page===1} onClick={()=>setPage(page-1)}><ChevronLeft className="h-4 w-4"/></Button><Button size="sm" variant="outline" disabled={page===pages} onClick={()=>setPage(page+1)}><ChevronRight className="h-4 w-4"/></Button></div></div><Modal open={bulkConfirm} onClose={()=>setBulkConfirm(false)} title={`${bulkAction?.label??"Update"} ${selected.length} records?`} footer={<><Button variant="outline" onClick={()=>setBulkConfirm(false)}>Cancel</Button><Button variant={bulkAction?.destructive?"danger":"primary"} loading={busy} onClick={performBulk}>Confirm</Button></>}><p className="text-sm text-zinc-500">This will affect {selected.length} selected records.</p></Modal><Modal open={!!confirm} onClose={()=>setConfirm(null)} title={`Confirm ${confirm?.action.label.toLowerCase()??"action"}?`} footer={<><Button variant="outline" onClick={()=>setConfirm(null)}>Cancel</Button><Button variant="danger" loading={busy} onClick={()=>confirm&&perform(confirm.row,confirm.action)}>Confirm</Button></>}><p className="text-sm text-zinc-500">This action affects {confirm?.row.cells[0]}. It may not be reversible.</p></Modal></div>
+import { Download, Eye, Inbox, Search } from "lucide-react";
+
+export type TableRow = {
+  id: string;
+  cells: string[];
+  href?: string;
+  status?: string;
+  searchText?: string;
+};
+
+export type TableAction = {
+  label: string;
+  method: "PATCH" | "POST" | "DELETE";
+  path: string;
+  body?: object;
+  destructive?: boolean;
+};
+
+const PAGE_SIZE = 20;
+
+export function AdminTable({
+  columns,
+  rows,
+  actions = () => [],
+  exportUrl,
+  filters,
+  bulkAction,
+  actionKind,
+}: {
+  columns: string[];
+  rows: TableRow[];
+  actions?: (row: TableRow) => TableAction[];
+  exportUrl?: string;
+  filters?: { label: string; values: string[] };
+  bulkAction?: TableAction;
+  actionKind?: "members" | "forms" | "responses";
+}) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState("newest");
+  const [page, setPage] = useState(1);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [confirm, setConfirm] = useState<{ row: TableRow; action: TableAction } | null>(null);
+  const [bulkConfirm, setBulkConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const router = useRouter();
+  const { toast } = useToast();
+
+  const filtered = useMemo(() => {
+    const result = rows.filter(
+      (row) =>
+        (filter === "all" || row.status === filter) &&
+        `${row.cells.join(" ")} ${row.searchText ?? ""}`
+          .toLowerCase()
+          .includes(query.toLowerCase())
+    );
+    return sort === "oldest" ? [...result].reverse() : result;
+  }, [rows, filter, query, sort]);
+
+  const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, pages);
+  const visible = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const allSelected = visible.length > 0 && visible.every((r) => selected.includes(r.id));
+
+  async function perform(row: TableRow, action: TableAction) {
+    setBusy(true);
+    try {
+      const r = await fetch(action.path, {
+        method: action.method,
+        headers: { "Content-Type": "application/json" },
+        ...(action.body ? { body: JSON.stringify(action.body) } : {}),
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error ?? "Action failed");
+      toast(`${action.label} completed`);
+      setConfirm(null);
+      router.refresh();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Action failed", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function performBulk() {
+    if (!bulkAction) return;
+    setBusy(true);
+    let done = 0;
+    for (const id of selected) {
+      try {
+        const r = await fetch(bulkAction.path.replace(":id", id), {
+          method: bulkAction.method,
+          headers: { "Content-Type": "application/json" },
+          ...(bulkAction.body ? { body: JSON.stringify(bulkAction.body) } : {}),
+        });
+        if (r.ok) done++;
+      } catch {
+        /* continue with the rest */
+      }
+    }
+    setBusy(false);
+    setBulkConfirm(false);
+    setSelected([]);
+    toast(
+      `${done} of ${selected.length} records updated`,
+      done === selected.length ? "success" : "error"
+    );
+    router.refresh();
+  }
+
+  const rowActions = (row: TableRow): TableAction[] => {
+    if (actionKind === "members")
+      return [
+        {
+          label: row.status === "suspended" ? "Reactivate" : "Suspend",
+          method: "PATCH",
+          path: `/api/admin/members/${row.id}`,
+          body: { suspended: row.status !== "suspended" },
+          destructive: row.status !== "suspended",
+        },
+        { label: "Delete member", method: "DELETE", path: `/api/admin/members/${row.id}`, destructive: true },
+      ];
+    if (actionKind === "forms")
+      return [
+        { label: "Duplicate", method: "POST", path: `/api/admin/forms/${row.id}` },
+        {
+          label:
+            row.status === "published"
+              ? "Unpublish"
+              : row.status === "archived"
+                ? "Restore"
+                : "Publish",
+          method: "PATCH",
+          path: `/api/admin/forms/${row.id}`,
+          body: { status: row.status === "published" || row.status === "archived" ? "draft" : "published" },
+        },
+        { label: "Archive", method: "PATCH", path: `/api/admin/forms/${row.id}`, body: { status: "archived" } },
+        { label: "Delete form", method: "DELETE", path: `/api/admin/forms/${row.id}`, destructive: true },
+      ];
+    if (actionKind === "responses")
+      return [{ label: "Delete response", method: "DELETE", path: `/api/admin/responses/${row.id}`, destructive: true }];
+    return actions(row);
+  };
+
+  const toggle = (id: string) =>
+    setSelected((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <SearchInput
+          value={query}
+          onChange={(value) => {
+            setQuery(value);
+            setPage(1);
+          }}
+          placeholder="Search records…"
+          className="w-full sm:max-w-xs"
+        />
+        {filters && (
+          <Select
+            className="w-auto"
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value);
+              setPage(1);
+            }}
+            aria-label={`Filter by ${filters.label}`}
+          >
+            <option value="all">All {filters.label}</option>
+            {filters.values.map((value) => (
+              <option key={value} value={value}>{value}</option>
+            ))}
+          </Select>
+        )}
+        <Select
+          className="w-auto"
+          value={sort}
+          onChange={(e) => setSort(e.target.value)}
+          aria-label="Sort records"
+        >
+          <option value="newest">Newest first</option>
+          <option value="oldest">Oldest first</option>
+        </Select>
+        {exportUrl && (
+          <a
+            href={exportUrl}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[12px] font-medium text-ink shadow-xs hover:bg-subtle sm:ml-auto"
+          >
+            <Download className="h-3.5 w-3.5" /> Export CSV
+          </a>
+        )}
+      </div>
+
+      {selected.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-brand/25 bg-brand-soft px-3 py-2">
+          <span className="text-[11.5px] font-semibold text-brand-strong">
+            {selected.length} selected
+          </span>
+          {bulkAction && (
+            <Button
+              size="sm"
+              variant={bulkAction.destructive ? "danger" : "secondary"}
+              onClick={() => setBulkConfirm(true)}
+            >
+              {bulkAction.label} selected
+            </Button>
+          )}
+          <button onClick={() => setSelected([])} className="ml-auto text-[11px] text-brand-strong hover:underline">
+            Clear
+          </button>
+        </div>
+      )}
+
+      <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
+        {visible.length ? (
+          <Table minWidth="min-w-[720px]">
+            <thead>
+              <tr>
+                <Th className="w-10">
+                  <Checkbox
+                    aria-label="Select page"
+                    checked={allSelected}
+                    onChange={(e) =>
+                      setSelected(
+                        e.target.checked
+                          ? [...new Set([...selected, ...visible.map((r) => r.id)])]
+                          : selected.filter((id) => !visible.some((r) => r.id === id))
+                      )
+                    }
+                  />
+                </Th>
+                {columns.map((column) => (
+                  <Th key={column}>{column}</Th>
+                ))}
+                <Th className="w-10" />
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((row) => (
+                <Tr key={row.id}>
+                  <Td>
+                    <Checkbox
+                      aria-label={`Select ${row.cells[0]}`}
+                      checked={selected.includes(row.id)}
+                      onChange={() => toggle(row.id)}
+                    />
+                  </Td>
+                  {row.cells.map((cell, i) => (
+                    <Td
+                      key={i}
+                      className={i === 0 ? "max-w-[260px]" : "whitespace-nowrap"}
+                    >
+                      {i === 0 && row.href ? (
+                        <Link href={row.href} className="block truncate font-medium text-ink hover:text-brand-strong dark:hover:text-brand">
+                          {cell}
+                        </Link>
+                      ) : cell === row.status ? (
+                        <StatusBadge status={cell} />
+                      ) : (
+                        <span className={i === 0 ? "truncate font-medium text-ink" : "text-muted"}>{cell}</span>
+                      )}
+                    </Td>
+                  ))}
+                  <Td>
+                    <RowMenu
+                      label={`Actions for ${row.cells[0]}`}
+                      items={[
+                        ...(row.href
+                          ? [
+                              {
+                                label: "View details",
+                                icon: <Eye className="h-3.5 w-3.5" />,
+                                onSelect: () => router.push(row.href!),
+                              },
+                            ]
+                          : []),
+                        ...rowActions(row).map((action) => ({
+                          label: action.label,
+                          onSelect: () =>
+                            action.destructive ? setConfirm({ row, action }) : void perform(row, action),
+                          destructive: action.destructive,
+                          separator: action.destructive,
+                        })),
+                      ]}
+                    />
+                  </Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        ) : (
+          <div className="p-4">
+            <EmptyState
+              icon={rows.length ? <Search className="h-5 w-5" /> : <Inbox className="h-5 w-5" />}
+              title={rows.length ? "No matching records" : "Nothing here yet"}
+              description={
+                rows.length
+                  ? "Try a different search, filter, or sort."
+                  : "Records will appear here as they are created."
+              }
+              action={
+                rows.length ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      setQuery("");
+                      setFilter("all");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        )}
+        {visible.length > 0 && (
+          <div className="border-t border-line px-3 py-2.5">
+            <Pagination
+              page={safePage}
+              pages={pages}
+              total={filtered.length}
+              pageSize={PAGE_SIZE}
+              onPage={setPage}
+            />
+          </div>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={bulkConfirm}
+        onClose={() => setBulkConfirm(false)}
+        onConfirm={performBulk}
+        title={`${bulkAction?.label ?? "Update"} ${selected.length} records?`}
+        description={`This will affect ${selected.length} selected record${selected.length === 1 ? "" : "s"}. Some changes may not be reversible.`}
+        confirmLabel="Confirm"
+        destructive={bulkAction?.destructive}
+        loading={busy}
+      />
+      <ConfirmDialog
+        open={!!confirm}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => confirm && perform(confirm.row, confirm.action)}
+        title={`Confirm ${confirm?.action.label.toLowerCase() ?? "action"}?`}
+        description={`This action affects ${confirm?.row.cells[0]}. It may not be reversible.`}
+        confirmLabel="Confirm"
+        destructive
+        loading={busy}
+      />
+    </div>
+  );
 }

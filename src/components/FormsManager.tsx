@@ -1,27 +1,520 @@
 "use client";
+
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Form, FormStatus } from "@/db/schema";
-import { Badge, Button, EmptyState, Input, Modal, Select } from "./ui";
+import {
+  Button,
+  Checkbox,
+  ConfirmDialog,
+  EmptyState,
+  PageHeader,
+  Pagination,
+  RowMenu,
+  SearchInput,
+  Segmented,
+  Select,
+  StatusBadge,
+  Table,
+  Td,
+  Th,
+  Tr,
+} from "./ui";
+import { NewFormButton } from "./NewFormButton";
 import { useToast } from "./Toast";
-import { Files, Search, Plus, MoreHorizontal, ArrowUpRight, Copy, Trash2, Archive, RotateCcw, Globe2, Link2, Eye, MessageSquare, ChartNoAxesCombined, PenLine } from "lucide-react";
-import { formatDate } from "@/lib/utils";
-type Item = Form & {responseCount:number};
-type Action = "publish"|"unpublish"|"archive"|"restore"|"delete"|"duplicate";
-export function FormsManager({initial}:{initial:Item[]}){
- const router=useRouter(),{toast}=useToast();const [items,setItems]=useState(initial),[selected,setSelected]=useState<string[]>([]),[search,setSearch]=useState(""),[filter,setFilter]=useState("all"),[sort,setSort]=useState("updated"),[menu,setMenu]=useState<string|null>(null),[confirm,setConfirm]=useState<{ids:string[];action:Action}|null>(null),[busy,setBusy]=useState(false);
- const list=useMemo(()=>items.filter(f=>(filter==="all"||f.status===filter||filter==="closed"&&f.status==="published"&&f.settings.closed)&&(`${f.title} ${f.description}`.toLowerCase().includes(search.toLowerCase()))).sort((a,b)=>sort==="name"?a.title.localeCompare(b.title):sort==="oldest"?+new Date(a.createdAt)-+new Date(b.createdAt):sort==="responses"?b.responseCount-a.responseCount:+new Date(b.updatedAt)-+new Date(a.updatedAt)),[items,filter,search,sort]);
- const create=async()=>{setBusy(true);try{const r=await fetch("/api/forms",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:"Untitled form",description:""})});const d=await r.json();if(!r.ok)throw new Error(d.error);router.push(`/dashboard/forms/${d.form.id}/builder`)}catch(e){toast(e instanceof Error?e.message:"Could not create form","error")}finally{setBusy(false)}};
- async function act(ids:string[],action:Action){setBusy(true);let successes=0;const failed:string[]=[];
-  for(const id of ids){const form=items.find(f=>f.id===id);if(!form)continue;try{const path=`/api/forms/${id}${action==="duplicate"?"/duplicate":""}`;const method=action==="delete"?"DELETE":action==="duplicate"?"POST":"PATCH";const status:FormStatus=action==="publish"?"published":action==="archive"?"archived":"draft";const r=await fetch(path,{method,headers:{"Content-Type":"application/json"},...(method==="PATCH"?{body:JSON.stringify({status})}:{})});const data=await r.json();if(!r.ok)throw new Error(data.error);successes++;if(action==="delete")setItems(v=>v.filter(x=>x.id!==id));else if(action==="duplicate")setItems(v=>[{...data.form,responseCount:0},...v]);else setItems(v=>v.map(x=>x.id===id?{...x,...data.form}:x));}catch(e){failed.push(`${form.title}: ${e instanceof Error?e.message:"Action failed"}`)}}
-  setSelected([]);setConfirm(null);setMenu(null);setBusy(false);if(successes)toast(`${successes} form${successes===1?"":"s"} ${action=== "publish"?"published":action==="delete"?"deleted":action==="duplicate"?"duplicated":action==="restore"?"restored":action==="archive"?"archived":"unpublished"}`);if(failed.length)toast(failed.slice(0,2).join("; "),"error");router.refresh();
- }
- const copy=async(f:Item)=>{await navigator.clipboard.writeText(`${location.origin}/f/${f.slug}`);setMenu(null);toast("Link copied")};
- const toggle=(id:string)=>setSelected(v=>v.includes(id)?v.filter(x=>x!==id):[...v,id]);
- const actionMenu=(f:Item)=><div className="relative"><button aria-label={`Actions for ${f.title}`} aria-expanded={menu===f.id} onClick={()=>setMenu(v=>v===f.id?null:f.id)} className="rounded-md p-2 text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800"><MoreHorizontal className="h-4 w-4"/></button>{menu===f.id&&<><button className="fixed inset-0 z-20 cursor-default" onClick={()=>setMenu(null)} aria-label="Close actions"/><div className="absolute right-0 top-9 z-30 w-44 rounded-lg border border-zinc-200 bg-white p-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900">{[
-   {label:"Edit",icon:PenLine,fn:()=>router.push(`/dashboard/forms/${f.id}/builder`)},{label:"Preview",icon:Eye,fn:()=>router.push(`/dashboard/forms/${f.id}/preview`)},{label:"Responses",icon:MessageSquare,fn:()=>router.push(`/dashboard/forms/${f.id}/responses`)},{label:"Analytics",icon:ChartNoAxesCombined,fn:()=>router.push(`/dashboard/forms/${f.id}/analytics`)},{label:"Duplicate",icon:Copy,fn:()=>act([f.id],"duplicate")},...(f.status==="published"?[{label:"Copy link",icon:Link2,fn:()=>copy(f)},{label:"Unpublish",icon:Globe2,fn:()=>act([f.id],"unpublish")}]:f.status==="archived"?[{label:"Restore to drafts",icon:RotateCcw,fn:()=>act([f.id],"restore")}]:[{label:"Publish",icon:Globe2,fn:()=>act([f.id],"publish")}]),...(f.status!=="archived"?[{label:"Archive",icon:Archive,fn:()=>act([f.id],"archive")}]:[]),{label:"Delete",icon:Trash2,fn:()=>setConfirm({ids:[f.id],action:"delete"})}
-  ].map(a=><button key={a.label} onClick={()=>{setMenu(null);a.fn()}} className={`flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800 ${a.label==="Delete"?"text-red-600":""}`}><a.icon className="h-3.5 w-3.5"/>{a.label}</button>)}</div></>}</div>;
- return <div className="space-y-6"><div className="flex flex-wrap items-center justify-between gap-4"><div><p className="text-xs font-medium text-zinc-500">Workspace / Forms</p><h1 className="mt-1 text-2xl font-semibold tracking-tight">My forms</h1><p className="mt-1 text-sm text-zinc-500">Manage and track everything you create.</p></div><Button onClick={create} loading={busy}><Plus className="h-4 w-4"/> Create form</Button></div><div className="flex flex-wrap items-center gap-2"><div className="relative min-w-[220px] flex-1 sm:max-w-xs"><Search className="absolute left-3 top-3 h-4 w-4 text-zinc-400"/><Input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search forms" className="pl-9"/></div><Select value={filter} onChange={e=>setFilter(e.target.value)} className="w-auto min-w-32"><option value="all">All statuses</option><option value="draft">Draft</option><option value="published">Published</option><option value="closed">Closed</option><option value="archived">Archived</option></Select><Select value={sort} onChange={e=>setSort(e.target.value)} className="w-auto min-w-32"><option value="updated">Last updated</option><option value="oldest">Oldest</option><option value="name">Name A–Z</option><option value="responses">Most responses</option></Select></div>{selected.length>0&&<div className="flex flex-wrap items-center gap-2 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs dark:border-brand-900 dark:bg-brand-950/30"><span className="mr-2 font-semibold text-brand-700 dark:text-brand-300">{selected.length} selected</span><Button size="sm" variant="outline" loading={busy} onClick={()=>act(selected,"publish")}>Publish</Button><Button size="sm" variant="outline" loading={busy} onClick={()=>act(selected,"archive")}>Archive</Button><Button size="sm" variant="outline" loading={busy} onClick={()=>act(selected,"restore")}>Restore</Button><Button size="sm" variant="danger" onClick={()=>setConfirm({ids:selected,action:"delete"})}>Delete</Button><button onClick={()=>setSelected([])} className="ml-auto text-zinc-500 hover:underline">Clear</button></div>}
- <div className="overflow-visible rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"><div className="hidden grid-cols-[32px_minmax(160px,1fr)_110px_90px_112px_112px_48px] items-center gap-3 border-b border-zinc-200 bg-zinc-50/60 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-zinc-500 dark:border-zinc-800 dark:bg-zinc-800/40 lg:grid"><input aria-label="Select all visible forms" type="checkbox" checked={list.length>0&&list.every(f=>selected.includes(f.id))} onChange={e=>setSelected(e.target.checked?[...new Set([...selected,...list.map(f=>f.id)])]:selected.filter(id=>!list.some(f=>f.id===id)))} className="accent-brand-600"/><span>Form name</span><span>Status</span><span>Responses</span><span>Created</span><span>Updated</span><span className="text-right">Actions</span></div>{list.length?list.map(f=><div key={f.id} className="grid grid-cols-[28px_minmax(0,1fr)_40px] items-center gap-3 border-b border-zinc-100 px-4 py-3 last:border-b-0 hover:bg-zinc-50/80 dark:border-zinc-800 dark:hover:bg-zinc-800/40 lg:grid-cols-[32px_minmax(160px,1fr)_110px_90px_112px_112px_48px]"><input type="checkbox" aria-label={`Select ${f.title}`} checked={selected.includes(f.id)} onChange={()=>toggle(f.id)} className="accent-brand-600"/><div className="min-w-0"><Link href={`/dashboard/forms/${f.id}/builder`} className="flex items-center gap-1 truncate text-sm font-medium hover:text-brand-600">{f.title}<ArrowUpRight className="h-3 w-3 shrink-0 text-zinc-400"/></Link><p className="mt-0.5 truncate text-[11px] text-zinc-400 lg:hidden">{f.responseCount} responses · Updated {formatDate(f.updatedAt)}</p></div><div className="hidden lg:block"><Badge tone={f.status==="archived"?"amber":f.settings.closed&&f.status==="published"?"red":f.status==="published"?"green":"zinc"}>{f.settings.closed&&f.status==="published"?"Closed":f.status}</Badge></div><span className="hidden text-xs tabular-nums text-zinc-600 dark:text-zinc-300 lg:block">{f.responseCount}</span><span className="hidden text-xs text-zinc-500 lg:block">{formatDate(f.createdAt)}</span><span className="hidden text-xs text-zinc-500 lg:block">{formatDate(f.updatedAt)}</span>{actionMenu(f)}</div>):<div className="p-6"><EmptyState icon={<Files className="h-5 w-5"/>} title={items.length?"No forms match your search":"Make your first form"} description={items.length?"Try another search or status filter.":"Create a form from scratch or start with a template."} action={items.length?<button onClick={()=>{setSearch("");setFilter("all")}} className="text-sm font-semibold text-brand-600">Clear filters</button>:<Button onClick={create}><Plus className="h-4 w-4"/> Create form</Button>}/></div>}</div><p className="text-xs text-zinc-400">Showing {list.length} of {items.length} forms</p><Modal open={!!confirm} onClose={()=>setConfirm(null)} title={`Delete ${confirm?.ids.length===1?"this form":`${confirm?.ids.length??0} forms`}?`} footer={<><Button variant="outline" onClick={()=>setConfirm(null)}>Cancel</Button><Button variant="danger" loading={busy} onClick={()=>confirm&&act(confirm.ids,"delete")}>Delete permanently</Button></>}><p className="text-sm leading-6 text-zinc-500">Forms and all their responses will be permanently deleted. This cannot be undone.</p></Modal></div>;
+import {
+  Archive,
+  ArrowUpRight,
+  ChartNoAxesCombined,
+  Copy,
+  Eye,
+  Files,
+  Globe2,
+  LayoutGrid,
+  Link2,
+  List,
+  MessageSquare,
+  PenLine,
+  RotateCcw,
+  Search,
+  Trash2,
+} from "lucide-react";
+import { cn, formatDate } from "@/lib/utils";
+
+type Item = Form & { responseCount: number };
+type Action = "publish" | "unpublish" | "archive" | "restore" | "delete" | "duplicate";
+type Filter = "all" | "draft" | "published" | "closed" | "archived";
+
+const PAGE_SIZE = 15;
+
+function formStatus(form: Item) {
+  if (form.status === "published" && form.settings.closed) return "closed";
+  return form.status;
+}
+
+export function FormsManager({ initial }: { initial: Item[] }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [items, setItems] = useState(initial);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [sort, setSort] = useState("updated");
+  const [view, setView] = useState<"list" | "grid">("list");
+  const [page, setPage] = useState(1);
+  const [confirm, setConfirm] = useState<{ ids: string[]; action: Action } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const counts = useMemo(
+    () => ({
+      all: items.length,
+      draft: items.filter((f) => formStatus(f) === "draft").length,
+      published: items.filter((f) => formStatus(f) === "published").length,
+      closed: items.filter((f) => formStatus(f) === "closed").length,
+      archived: items.filter((f) => formStatus(f) === "archived").length,
+    }),
+    [items]
+  );
+
+  const list = useMemo(() => {
+    return items
+      .filter((f) => filter === "all" || formStatus(f) === filter)
+      .filter((f) =>
+        `${f.title} ${f.description}`.toLowerCase().includes(search.toLowerCase())
+      )
+      .sort((a, b) => {
+        if (sort === "name") return a.title.localeCompare(b.title);
+        if (sort === "oldest") return +new Date(a.createdAt) - +new Date(b.createdAt);
+        if (sort === "responses") return b.responseCount - a.responseCount;
+        return +new Date(b.updatedAt) - +new Date(a.updatedAt);
+      });
+  }, [items, filter, search, sort]);
+
+  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const safePage = Math.min(page, pages);
+  const visible = list.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+  const allVisibleSelected = visible.length > 0 && visible.every((f) => selected.includes(f.id));
+
+  async function act(ids: string[], action: Action) {
+    setBusy(true);
+    let successes = 0;
+    const failed: string[] = [];
+
+    for (const id of ids) {
+      const form = items.find((f) => f.id === id);
+      if (!form) continue;
+      try {
+        const path = `/api/forms/${id}${action === "duplicate" ? "/duplicate" : ""}`;
+        const method = action === "delete" ? "DELETE" : action === "duplicate" ? "POST" : "PATCH";
+        const status: FormStatus =
+          action === "publish" ? "published" : action === "archive" ? "archived" : "draft";
+        const r = await fetch(path, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          ...(method === "PATCH" ? { body: JSON.stringify({ status }) } : {}),
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error);
+        successes++;
+        if (action === "delete") setItems((v) => v.filter((x) => x.id !== id));
+        else if (action === "duplicate")
+          setItems((v) => [{ ...data.form, responseCount: 0 }, ...v]);
+        else setItems((v) => v.map((x) => (x.id === id ? { ...x, ...data.form } : x)));
+      } catch (e) {
+        failed.push(`${form.title}: ${e instanceof Error ? e.message : "Action failed"}`);
+      }
+    }
+
+    setSelected([]);
+    setConfirm(null);
+    setBusy(false);
+    if (successes) {
+      const verb =
+        action === "publish"
+          ? "published"
+          : action === "delete"
+            ? "deleted"
+            : action === "duplicate"
+              ? "duplicated"
+              : action === "restore"
+                ? "restored"
+                : action === "archive"
+                  ? "archived"
+                  : "unpublished";
+      toast(`${successes} form${successes === 1 ? "" : "s"} ${verb}`);
+    }
+    if (failed.length) toast(failed.slice(0, 2).join("; "), "error");
+    router.refresh();
+  }
+
+  const copy = async (form: Item) => {
+    await navigator.clipboard.writeText(`${location.origin}/f/${form.slug}`);
+    toast("Public link copied");
+  };
+
+  const toggle = (id: string) =>
+    setSelected((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
+
+  const toggleVisible = (checked: boolean) => {
+    if (checked) setSelected((v) => [...new Set([...v, ...visible.map((f) => f.id)])]);
+    else setSelected((v) => v.filter((id) => !visible.some((f) => f.id === id)));
+  };
+
+  const menuItems = (form: Item) => [
+    {
+      label: "Open builder",
+      icon: <PenLine className="h-3.5 w-3.5" />,
+      onSelect: () => router.push(`/dashboard/forms/${form.id}/builder`),
+    },
+    {
+      label: "Preview",
+      icon: <Eye className="h-3.5 w-3.5" />,
+      onSelect: () => router.push(`/dashboard/forms/${form.id}/preview`),
+    },
+    {
+      label: "Responses",
+      icon: <MessageSquare className="h-3.5 w-3.5" />,
+      onSelect: () => router.push(`/dashboard/forms/${form.id}/responses`),
+    },
+    {
+      label: "Analytics",
+      icon: <ChartNoAxesCombined className="h-3.5 w-3.5" />,
+      onSelect: () => router.push(`/dashboard/forms/${form.id}/analytics`),
+    },
+    {
+      label: "Duplicate",
+      icon: <Copy className="h-3.5 w-3.5" />,
+      onSelect: () => act([form.id], "duplicate"),
+    },
+    ...(form.status === "published"
+      ? [
+          { label: "Copy link", icon: <Link2 className="h-3.5 w-3.5" />, onSelect: () => copy(form) },
+          {
+            label: "Unpublish",
+            icon: <Globe2 className="h-3.5 w-3.5" />,
+            onSelect: () => act([form.id], "unpublish"),
+          },
+        ]
+      : form.status === "archived"
+        ? [
+            {
+              label: "Restore to draft",
+              icon: <RotateCcw className="h-3.5 w-3.5" />,
+              onSelect: () => act([form.id], "restore"),
+            },
+          ]
+        : [
+            {
+              label: "Publish",
+              icon: <Globe2 className="h-3.5 w-3.5" />,
+              onSelect: () => act([form.id], "publish"),
+            },
+          ]),
+    ...(form.status !== "archived"
+      ? [
+          {
+            label: "Archive",
+            icon: <Archive className="h-3.5 w-3.5" />,
+            onSelect: () => act([form.id], "archive"),
+            separator: true,
+          },
+        ]
+      : []),
+    {
+      label: "Delete",
+      icon: <Trash2 className="h-3.5 w-3.5" />,
+      onSelect: () => setConfirm({ ids: [form.id], action: "delete" }),
+      destructive: true,
+      separator: form.status === "archived",
+    },
+  ];
+
+  const grid = (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {visible.map((form) => (
+        <article
+          key={form.id}
+          className="group flex flex-col rounded-xl border border-line bg-surface p-4 shadow-xs transition-colors hover:border-line-strong"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <StatusBadge status={formStatus(form)} />
+            <div className="flex items-center gap-1">
+              <Checkbox
+                aria-label={`Select ${form.title}`}
+                checked={selected.includes(form.id)}
+                onChange={() => toggle(form.id)}
+              />
+              <RowMenu label={`Actions for ${form.title}`} items={menuItems(form)} />
+            </div>
+          </div>
+          <Link
+            href={`/dashboard/forms/${form.id}/builder`}
+            className="mt-3 line-clamp-2 text-[13.5px] font-semibold leading-snug text-ink hover:text-brand-strong dark:hover:text-brand"
+          >
+            {form.title}
+          </Link>
+          <p className="mt-1 line-clamp-2 flex-1 text-[11.5px] leading-5 text-muted">
+            {form.description || "No description yet."}
+          </p>
+          <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[10.5px] text-faint">
+            <span className="flex items-center gap-1">
+              <MessageSquare className="h-3 w-3" /> {form.responseCount} responses
+            </span>
+            <span>{formatDate(form.updatedAt)}</span>
+          </div>
+        </article>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Workspace / Forms"
+        title="Forms"
+        description="Create, publish, and keep track of everything you collect."
+        actions={<NewFormButton />}
+      />
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <Segmented
+          value={filter}
+          onChange={(value) => {
+            setFilter(value);
+            setPage(1);
+          }}
+          options={[
+            { value: "all", label: "All", count: counts.all },
+            { value: "draft", label: "Drafts", count: counts.draft },
+            { value: "published", label: "Published", count: counts.published },
+            { value: "closed", label: "Closed", count: counts.closed },
+            { value: "archived", label: "Archived", count: counts.archived },
+          ]}
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <SearchInput
+            value={search}
+            onChange={(value) => {
+              setSearch(value);
+              setPage(1);
+            }}
+            placeholder="Search forms…"
+            className="w-full sm:w-56"
+          />
+          <div className="w-[150px] shrink-0">
+            <Select
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+              className="w-full"
+              aria-label="Sort forms"
+            >
+              <option value="updated">Last updated</option>
+              <option value="oldest">Oldest first</option>
+              <option value="name">Name A–Z</option>
+              <option value="responses">Most responses</option>
+            </Select>
+          </div>
+          <div className="hidden rounded-lg border border-line bg-surface p-0.5 sm:flex">
+            <button
+              onClick={() => setView("list")}
+              aria-label="List view"
+              className={cn(
+                "flex h-7 w-7 items-center justify-center rounded-md",
+                view === "list" ? "bg-subtle text-ink" : "text-faint hover:text-ink"
+              )}
+            >
+              <List className="h-3.5 w-3.5" />
+            </button>
+            <button
+              onClick={() => setView("grid")}
+              aria-label="Grid view"
+              className={cn(
+                "flex h-7 w-7 items-center justify-center rounded-md",
+                view === "grid" ? "bg-subtle text-ink" : "text-faint hover:text-ink"
+              )}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {selected.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-brand/25 bg-brand-soft px-3 py-2">
+          <span className="text-[11.5px] font-semibold text-brand-strong">
+            {selected.length} selected
+          </span>
+          <div className="ml-auto flex flex-wrap items-center gap-1.5">
+            <Button size="sm" variant="secondary" onClick={() => act(selected, "publish")}>
+              Publish
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => act(selected, "archive")}>
+              Archive
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => act(selected, "restore")}>
+              Restore
+            </Button>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={() => setConfirm({ ids: selected, action: "delete" })}
+            >
+              Delete
+            </Button>
+            <button
+              onClick={() => setSelected([])}
+              className="px-2 text-[11px] text-brand-strong hover:underline"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
+
+      {list.length === 0 ? (
+        <EmptyState
+          icon={items.length ? <Search className="h-5 w-5" /> : <Files className="h-5 w-5" />}
+          title={items.length ? "No forms match" : "Make your first form"}
+          description={
+            items.length
+              ? "Try a different search or status filter."
+              : "Create a form from scratch or start with a template."
+          }
+          action={
+            items.length ? (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearch("");
+                  setFilter("all");
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : (
+              <NewFormButton />
+            )
+          }
+        />
+      ) : view === "grid" ? (
+        grid
+      ) : (
+        <>
+          <div className="sm:hidden">{grid}</div>
+          <div className="hidden sm:block">
+            <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
+              <Table minWidth="min-w-[760px]">
+            <thead>
+              <tr>
+                <Th className="w-10">
+                  <Checkbox
+                    aria-label="Select page"
+                    checked={allVisibleSelected}
+                    onChange={(e) => toggleVisible(e.target.checked)}
+                  />
+                </Th>
+                <Th>Form</Th>
+                <Th>Status</Th>
+                <Th align="right">Responses</Th>
+                <Th>Created</Th>
+                <Th>Updated</Th>
+                <Th className="w-10" />
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((form) => (
+                <Tr key={form.id}>
+                  <Td>
+                    <Checkbox
+                      aria-label={`Select ${form.title}`}
+                      checked={selected.includes(form.id)}
+                      onChange={() => toggle(form.id)}
+                    />
+                  </Td>
+                  <Td>
+                    <Link
+                      href={`/dashboard/forms/${form.id}/builder`}
+                      className="group flex max-w-[340px] items-center gap-1.5"
+                    >
+                      <span className="min-w-0">
+                        <span className="flex items-center gap-1 truncate text-[12.5px] font-medium text-ink group-hover:text-brand-strong dark:group-hover:text-brand">
+                          {form.title}
+                          <ArrowUpRight className="h-3 w-3 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100" />
+                        </span>
+                        {form.description && (
+                          <span className="mt-0.5 block truncate text-[10.5px] text-faint">
+                            {form.description}
+                          </span>
+                        )}
+                      </span>
+                    </Link>
+                  </Td>
+                  <Td>
+                    <StatusBadge status={formStatus(form)} />
+                  </Td>
+                  <Td align="right">
+                    <span className="inline-flex items-center gap-1 tabular-nums text-muted">
+                      <MessageSquare className="h-3 w-3 text-faint" />
+                      {form.responseCount}
+                    </span>
+                  </Td>
+                  <Td className="whitespace-nowrap text-[11.5px] text-muted">
+                    {formatDate(form.createdAt)}
+                  </Td>
+                  <Td className="whitespace-nowrap text-[11.5px] text-muted">
+                    {formatDate(form.updatedAt)}
+                  </Td>
+                  <Td>
+                    <RowMenu label={`Actions for ${form.title}`} items={menuItems(form)} />
+                  </Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+              <div className="border-t border-line px-3 py-2.5">
+                <Pagination
+                  page={safePage}
+                  pages={pages}
+                  total={list.length}
+                  pageSize={PAGE_SIZE}
+                  onPage={setPage}
+                />
+              </div>
+            </div>
+          </div>
+          <div className="sm:hidden">
+            <Pagination
+              page={safePage}
+              pages={pages}
+              total={list.length}
+              pageSize={PAGE_SIZE}
+              onPage={setPage}
+            />
+          </div>
+        </>
+      )}
+
+      {view === "grid" && list.length > 0 && (
+        <Pagination
+          page={safePage}
+          pages={pages}
+          total={list.length}
+          pageSize={PAGE_SIZE}
+          onPage={setPage}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!confirm}
+        onClose={() => setConfirm(null)}
+        onConfirm={() => confirm && act(confirm.ids, confirm.action)}
+        title={`Delete ${confirm?.ids.length === 1 ? "this form" : `${confirm?.ids.length ?? 0} forms`}?`}
+        description="The forms and all of their responses will be permanently deleted. This cannot be undone."
+        confirmLabel="Delete permanently"
+        destructive
+        loading={busy}
+      />
+    </div>
+  );
 }

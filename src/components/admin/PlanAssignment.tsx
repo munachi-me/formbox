@@ -1,4 +1,75 @@
 "use client";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-export function PlanAssignment({memberId,current}:{memberId:string;current:string}){const [plan,setPlan]=useState(current),[busy,setBusy]=useState(false),[message,setMessage]=useState("");const router=useRouter();async function save(){if(plan===current)return;if(!window.confirm(`Assign ${plan} to this account? This change is recorded in activity.`))return;setBusy(true);try{const r=await fetch(`/api/admin/members/${memberId}`,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({planId:plan})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Update failed");setMessage("Plan updated");router.refresh()}catch(e){setMessage(e instanceof Error?e.message:"Update failed")}finally{setBusy(false)}}return <div className="mt-3 flex flex-wrap items-center gap-2"><select aria-label="Assigned plan" value={plan} onChange={e=>setPlan(e.target.value)} className="rounded border border-zinc-300 bg-white px-2 py-1 dark:border-zinc-700 dark:bg-zinc-950">{["free","pro","business"].map(id=><option key={id}>{id}</option>)}</select><button onClick={save} disabled={busy||plan===current} className="rounded bg-zinc-900 px-3 py-1 text-xs text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900">{busy?"Saving…":"Assign"}</button><span role="status" className="text-xs">{message}</span></div>}
+import { Button, ConfirmDialog, Label, Select } from "@/components/ui";
+import { useToast } from "@/components/Toast";
+
+export function PlanAssignment({ memberId, current }: { memberId: string; current: string }) {
+  const [plan, setPlan] = useState(current);
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const router = useRouter();
+  const { toast } = useToast();
+
+  async function save() {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/admin/members/${memberId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId: plan }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Update failed");
+      toast("Plan updated");
+      router.refresh();
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Update failed", "error");
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  }
+
+  return (
+    <div>
+      <Label htmlFor="plan-select" hint="Audited">Assigned plan</Label>
+      <div className="flex gap-2">
+        <Select
+          id="plan-select"
+          value={plan}
+          onChange={(e) => setPlan(e.target.value)}
+          aria-label="Assigned plan"
+        >
+          {["free", "pro", "business"].map((id) => (
+            <option key={id} value={id} className="capitalize">
+              {id}
+            </option>
+          ))}
+        </Select>
+        <Button
+          size="md"
+          onClick={() => setConfirm(true)}
+          disabled={busy || plan === current}
+          loading={busy}
+        >
+          Assign
+        </Button>
+      </div>
+      <p className="mt-1.5 text-[10.5px] text-faint">
+        Plan changes are recorded with the previous and new plan.
+      </p>
+
+      <ConfirmDialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        onConfirm={save}
+        title={`Assign the ${plan} plan?`}
+        description={`This changes the account's server-enforced entitlements from ${current} to ${plan}. The change is recorded in the activity log.`}
+        confirmLabel="Assign plan"
+        loading={busy}
+      />
+    </div>
+  );
+}

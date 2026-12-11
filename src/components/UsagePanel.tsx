@@ -1,4 +1,97 @@
 import Link from "next/link";
 import { usageFor } from "@/lib/usage";
-const fields=[ ["Forms","forms","forms"],["Published forms","publishedForms","publishedForms"],["Responses this month (UTC)","monthlyResponses","monthlyResponses"],["Stored responses","storedResponses","storedResponses"],["Cover storage","storageBytes","storageBytes"]] as const;
-export async function UsagePanel({userId}:{userId:string}){const {plan,usage,limits}=await usageFor(userId);return <section aria-label="Plan and usage" className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-900"><div className="mb-4 flex items-center justify-between gap-3"><div><h2 className="text-base font-semibold">Plan & usage</h2><p className="text-sm text-zinc-500">{plan.charAt(0).toUpperCase()+plan.slice(1)} plan · live database usage</p></div><Link href="/pricing" className="text-sm font-medium text-blue-600 dark:text-blue-400">Compare plans →</Link></div><div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{fields.map(([label,key,limitKey])=>{const value=usage[key],maximum=limits[limitKey],ratio=maximum?value/maximum:0,tone=ratio>=1?"bg-red-500":ratio>=.9?"bg-red-400":ratio>=.75?"bg-amber-500":"bg-emerald-500";return <div key={key}><div className="flex justify-between gap-2 text-sm"><span className="text-zinc-600 dark:text-zinc-300">{label}</span><strong className="tabular-nums">{key==="storageBytes"?`${(value/1048576).toFixed(1)} / ${(maximum/1048576).toFixed(0)} MB`:`${value} / ${maximum}`}</strong></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"><div className={`h-full rounded-full ${tone}`} style={{width:`${Math.min(100,Math.max(0,ratio*100))}%`}}/></div>{ratio>=.75&&<p className={`mt-1 text-xs ${ratio>=1?"text-red-600":"text-amber-600"}`}>{ratio>=1?"Limit reached":"Approaching limit"}. Paid subscriptions are coming soon.</p>}</div>})}</div></section>}
+import { Badge, ButtonLink, Panel, Progress } from "./ui";
+
+const FIELDS = [
+  { label: "Forms", key: "forms", limit: "forms", note: "" },
+  { label: "Published forms", key: "publishedForms", limit: "publishedForms", note: "" },
+  { label: "Responses this month", key: "monthlyResponses", limit: "monthlyResponses", note: "Resets on the 1st (UTC)" },
+  { label: "Stored responses", key: "storedResponses", limit: "storedResponses", note: "" },
+  { label: "Cover storage", key: "storageBytes", limit: "storageBytes", note: "" },
+] as const;
+
+function formatValue(key: string, value: number) {
+  return key === "storageBytes" ? `${(value / 1048576).toFixed(1)} MB` : String(value);
+}
+
+const FEATURE_LABELS = {
+  basicAnalytics: "Analytics",
+  csvExport: "CSV export",
+  advancedAnalytics: "Advanced analytics",
+  removeBranding: "No branding",
+  customThemes: "Custom themes",
+  ai: "AI assist",
+  teams: "Teams",
+} as const;
+
+export async function UsagePanel({ userId }: { userId: string }) {
+  const { plan, usage, limits, features } = await usageFor(userId);
+  const warning = FIELDS.some((field) => {
+    const max = limits[field.limit];
+    return max > 0 && usage[field.key] / max >= 0.75;
+  });
+  const included = (Object.keys(FEATURE_LABELS) as (keyof typeof FEATURE_LABELS)[]).filter(
+    (key) => features[key]
+  );
+
+  return (
+    <Panel
+      title={
+        <span className="flex items-center gap-2">
+          Plan & usage
+          <Badge tone="brand" className="capitalize">{plan}</Badge>
+          {warning && <Badge tone="warning">Near limit</Badge>}
+        </span>
+      }
+      description="Live usage aggregated from your actual forms and responses."
+    >
+      <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+        {FIELDS.map((field) => {
+          const value = usage[field.key];
+          const max = limits[field.limit];
+          const ratio = max > 0 ? value / max : 0;
+          const tone = ratio >= 1 ? "danger" : ratio >= 0.85 ? "warning" : "brand";
+          return (
+            <div key={field.key}>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-[11.5px] text-muted">{field.label}</span>
+                <span className="text-[11.5px] font-medium tabular-nums text-ink">
+                  {formatValue(field.key, value)}
+                  <span className="text-faint"> / {formatValue(field.key, max)}</span>
+                </span>
+              </div>
+              <Progress className="mt-1.5" value={ratio} tone={tone} />
+              {ratio >= 0.85 && (
+                <p className={`mt-1 text-[10.5px] ${ratio >= 1 ? "text-danger" : "text-warning"}`}>
+                  {ratio >= 1 ? "Limit reached." : "Approaching limit."}{" "}
+                  <Link href="/pricing" className="underline underline-offset-2">See plans</Link>
+                </p>
+              )}
+              {field.note && ratio < 0.85 && (
+                <p className="mt-1 text-[10.5px] text-faint">{field.note}</p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="mt-4 border-t border-line pt-3">
+        <p className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-faint">
+          Included in your plan
+        </p>
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {included.map((key) => (
+            <span
+              key={key}
+              className="rounded-md border border-line bg-subtle px-2 py-1 text-[10.5px] font-medium text-muted"
+            >
+              {FEATURE_LABELS[key]}
+            </span>
+          ))}
+        </div>
+        <ButtonLink href="/pricing" variant="soft" size="sm" className="mt-3 w-full">
+          Explore more plans
+        </ButtonLink>
+      </div>
+    </Panel>
+  );
+}

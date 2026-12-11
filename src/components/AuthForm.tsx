@@ -1,13 +1,232 @@
 "use client";
+
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Eye, EyeOff } from "lucide-react";
-import { Button, Input, Label, FieldError } from "./ui";
-import { Logo } from "./Chrome";
-export function AuthForm({mode}:{mode:"login"|"register"}) {
- const router=useRouter(), params=useSearchParams(); const [name,setName]=useState(""),[email,setEmail]=useState(""),[password,setPassword]=useState(""),[show,setShow]=useState(false),[error,setError]=useState(""),[loading,setLoading]=useState(false);
- const register=mode==="register";
- async function submit(e:React.FormEvent){e.preventDefault();setError("");setLoading(true);try{const r=await fetch(`/api/auth/${mode}`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(register?{name,email,password}:{email,password})});const d=await r.json();if(!r.ok) throw new Error(d.error||"Something went wrong");const next=params.get("next");router.push(next?.startsWith("/dashboard")?next:"/dashboard");router.refresh();}catch(e){setError(e instanceof Error?e.message:"Something went wrong");}finally{setLoading(false);}}
- return <div className="flex min-h-screen bg-white dark:bg-zinc-950"><div className="hidden w-1/2 flex-col justify-between bg-zinc-950 p-12 text-white lg:flex"><Logo className="[&_span]:!text-white [&_span:first-child]:!bg-white/10"/><div className="max-w-lg"><div className="mb-8 flex gap-3"><span className="h-1.5 w-10 rounded-full bg-white"/><span className="h-1.5 w-10 rounded-full bg-white/30"/><span className="h-1.5 w-10 rounded-full bg-white/30"/></div><h1 className="text-4xl font-semibold leading-tight tracking-tight">Every great conversation starts with a question.</h1><p className="mt-5 text-lg text-zinc-300">Build beautiful forms, collect meaningful responses, and turn answers into action. All in one place.</p><div className="mt-12 rounded-xl border border-white/10 bg-white/[.04] p-6 backdrop-blur-sm"><div className="mb-5 h-2.5 w-32 rounded bg-white/40"/><div className="mb-3 h-5 w-4/5 rounded bg-white/60"/><div className="mb-5 h-3 w-3/5 rounded bg-white/30"/><div className="mb-3 h-10 rounded-lg border border-white/10 bg-white/[.04]"/><div className="mb-5 h-10 rounded-lg border border-white/10 bg-white/[.04]"/><div className="h-9 w-28 rounded-lg bg-white/80"/></div></div><p className="text-sm text-zinc-500">Create. Share. Collect. Understand.</p></div><div className="flex flex-1 flex-col px-5 py-6 sm:px-10"><div className="lg:hidden"><Logo/></div><div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center py-12"><div className="mb-8"><div className="mb-3 inline-flex h-10 w-10 items-center justify-center rounded-xl bg-brand-50 text-brand-600 dark:bg-brand-900/30"><ArrowRight className="h-5 w-5"/></div><h2 className="text-2xl font-semibold tracking-tight">{register?"Create your account":"Welcome back"}</h2><p className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">{register?"Start creating forms in minutes. Free, forever during launch.":"Log in to pick up where you left off."}</p></div><form onSubmit={submit} className="space-y-5">{register&&<div><Label htmlFor="name">Full name</Label><Input id="name" value={name} onChange={e=>setName(e.target.value)} placeholder="Jane Doe" autoComplete="name" required minLength={2}/></div>}<div><Label htmlFor="email">Email address</Label><Input id="email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="you@company.com" autoComplete="email" required/></div><div><Label htmlFor="password">Password</Label><div className="relative"><Input id="password" type={show?"text":"password"} value={password} onChange={e=>setPassword(e.target.value)} placeholder={register?"At least 8 characters":"Enter your password"} autoComplete={register?"new-password":"current-password"} minLength={register?8:1} required className="pr-11"/><button type="button" onClick={()=>setShow(!show)} aria-label={show?"Hide password":"Show password"} className="absolute right-3 top-2.5 text-zinc-400 hover:text-zinc-700">{show?<EyeOff className="h-5 w-5"/>:<Eye className="h-5 w-5"/>}</button></div>{register&&<p className="mt-1.5 text-xs text-zinc-500">Use at least 8 characters with a letter and a number.</p>}</div><FieldError message={error}/><Button type="submit" loading={loading} className="w-full" size="lg">{register?"Create free account":"Log in"} <ArrowRight className="h-4 w-4"/></Button></form><p className="mt-6 text-center text-sm text-zinc-500">{register?"Already have an account?":"New to FormBox?"} <Link href={register?"/login":"/register"} className="font-semibold text-brand-600 hover:underline">{register?"Log in":"Create an account"}</Link></p></div><p className="text-center text-xs text-zinc-400">FormBox · Your data stays yours.</p></div></div>;
+import { ArrowRight, Check, Eye, EyeOff, Sparkles, Star } from "lucide-react";
+import { Button, Field, Input } from "./ui";
+import { Logo } from "./brand";
+import { ThemeToggle } from "./ThemeToggle";
+
+const BENEFITS = [
+  "All 12 question types",
+  "Public share links",
+  "Real response analytics",
+  "CSV export included",
+];
+
+export function AuthForm({ mode }: { mode: "login" | "register" }) {
+  const router = useRouter();
+  const params = useSearchParams();
+  const register = mode === "register";
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [show, setShow] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+    try {
+      const r = await fetch(`/api/auth/${mode}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(register ? { name, email, password } : { email, password }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Something went wrong");
+      const next = params.get("next");
+      router.push(next?.startsWith("/dashboard") ? next : "/dashboard");
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="grid min-h-screen lg:grid-cols-[1.02fr_1fr]">
+      {/* Editorial panel */}
+      <aside className="relative hidden overflow-hidden bg-[#0b1310] p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
+        <div className="pointer-events-none absolute inset-0 opacity-[0.14] dot-grid" />
+        <div className="pointer-events-none absolute -left-24 top-1/3 h-72 w-72 rounded-full bg-[#3ad4a7]/20 blur-[90px]" />
+        <div className="relative">
+          <Logo className="[&_span]:text-white" markClassName="bg-[#3ad4a7] text-[#04140f]" />
+        </div>
+
+        <div className="relative max-w-md">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-medium uppercase tracking-[0.14em] text-white/60">
+            <Sparkles className="h-3 w-3 text-[#3ad4a7]" />
+            FormBox workspace
+          </span>
+          <h1 className="mt-6 text-balance text-[38px] font-semibold leading-[1.08] tracking-[-0.04em] xl:text-[44px]">
+            Every great conversation starts with a{" "}
+            <span className="font-serif font-normal italic text-[#3ad4a7]">question</span>.
+          </h1>
+          <p className="mt-4 max-w-sm text-[13.5px] leading-7 text-white/55">
+            Build beautiful forms, collect meaningful responses, and turn answers into action.
+            All in one calm place.
+          </p>
+
+          <div className="mt-8 rounded-xl border border-white/10 bg-white/[0.04] p-4 backdrop-blur-sm">
+            <div className="flex items-center justify-between">
+              <p className="text-[9.5px] uppercase tracking-[0.14em] text-white/40">Live preview</p>
+              <span className="flex items-center gap-1 text-[9.5px] text-[#3ad4a7]">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#3ad4a7]" /> Collecting
+              </span>
+            </div>
+            <p className="mt-3 text-[14px] font-medium">Customer feedback</p>
+            <p className="mt-1 text-[10.5px] text-white/45">How would you rate your experience?</p>
+            <div className="mt-2 flex gap-1">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Star
+                  key={n}
+                  className={n <= 4 ? "h-4 w-4 fill-[#3ad4a7] text-[#3ad4a7]" : "h-4 w-4 text-white/20"}
+                />
+              ))}
+            </div>
+            <div className="mt-4 flex items-end gap-1">
+              {[32, 48, 40, 66, 55, 78, 70, 92].map((h, i) => (
+                <span
+                  key={i}
+                  className="w-2 rounded-sm bg-[#3ad4a7]/60"
+                  style={{ height: `${h * 0.45}px` }}
+                />
+              ))}
+              <span className="ml-auto text-[10px] text-white/40">128 responses today</span>
+            </div>
+          </div>
+        </div>
+
+        <p className="relative text-[11px] text-white/35">
+          Create. Share. Collect. Understand. · Your data stays yours.
+        </p>
+      </aside>
+
+      {/* Form panel */}
+      <div className="flex flex-col px-5 py-6 sm:px-10">
+        <div className="flex items-center justify-between lg:justify-end">
+          <div className="lg:hidden">
+            <Logo />
+          </div>
+          <ThemeToggle />
+        </div>
+
+        <div className="mx-auto flex w-full max-w-[380px] flex-1 flex-col justify-center py-10">
+          <div className="mb-8">
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.16em] text-faint">
+              {register ? "Create your account" : "Welcome back"}
+            </p>
+            <h2 className="mt-2 text-[28px] font-semibold leading-tight tracking-[-0.03em] text-ink">
+              {register ? "Start building today." : "Log in to FormBox."}
+            </h2>
+            <p className="mt-2 text-[13px] leading-6 text-muted">
+              {register
+                ? "Free during launch. No credit card, no sales call."
+                : "Pick up exactly where you left off."}
+            </p>
+          </div>
+
+          <form onSubmit={submit} className="space-y-4">
+            {register && (
+              <Field label="Full name" htmlFor="name">
+                <Input
+                  id="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Jane Doe"
+                  autoComplete="name"
+                  required
+                  minLength={2}
+                />
+              </Field>
+            )}
+            <Field label="Email address" htmlFor="email">
+              <Input
+                id="email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@company.com"
+                autoComplete="email"
+                required
+              />
+            </Field>
+            <Field
+              label="Password"
+              htmlFor="password"
+              hint={register ? "8+ characters" : undefined}
+            >
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={show ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={register ? "At least 8 characters" : "Enter your password"}
+                  autoComplete={register ? "new-password" : "current-password"}
+                  minLength={register ? 8 : 1}
+                  required
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShow(!show)}
+                  aria-label={show ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-faint transition-colors hover:text-ink"
+                >
+                  {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </Field>
+            {register && (
+              <p className="text-[11px] leading-5 text-faint">
+                Use at least 8 characters with one letter and one number.
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="rounded-lg border border-red-500/25 bg-red-500/8 px-3 py-2 text-[12px] text-red-700 dark:text-red-300">
+                {error}
+              </p>
+            )}
+            <Button type="submit" loading={loading} size="lg" className="w-full">
+              {register ? "Create free account" : "Log in"}
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </form>
+
+          {register && (
+            <ul className="mt-6 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-5">
+              {BENEFITS.map((benefit) => (
+                <li key={benefit} className="flex items-center gap-1.5 text-[11.5px] text-muted">
+                  <Check className="h-3 w-3 shrink-0 text-brand" />
+                  {benefit}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <p className="mt-6 text-center text-[12.5px] text-muted">
+            {register ? "Already have an account?" : "New to FormBox?"}{" "}
+            <Link
+              href={register ? "/login" : "/register"}
+              className="font-medium text-brand-strong underline underline-offset-4 hover:text-brand dark:text-brand"
+            >
+              {register ? "Log in" : "Create an account"}
+            </Link>
+          </p>
+        </div>
+
+        <p className="text-center text-[10.5px] text-faint">
+          By continuing you agree to the{" "}
+          <Link href="/terms" className="hover:text-ink">terms</Link> and{" "}
+          <Link href="/privacy" className="hover:text-ink">privacy summary</Link>.
+        </p>
+      </div>
+    </div>
+  );
 }

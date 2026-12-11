@@ -1,4 +1,53 @@
+import { monthStart } from "@/lib/usage";
 import { adminData } from "@/lib/admin-data";
 import { AdminTable } from "@/components/admin/AdminTable";
+import { PageHeader, StatCard } from "@/components/ui";
 import { formatDateTime } from "@/lib/utils";
-export default async function Responses(){const {members,allForms,allResponses}=await adminData();return <div><div className="mb-6"><p className="text-xs text-zinc-500">Platform / Responses</p><h1 className="mt-1 text-2xl font-semibold">All responses</h1><p className="mt-1 text-sm text-zinc-500">Submission records across the platform. Respondents are not form owners.</p></div><AdminTable columns={["Reference","Form","Form owner","Respondent","Submitted"]} rows={allResponses.map(r=>{const form=allForms.find(f=>f.id===r.formId);return{id:r.id,href:`/admin/responses/${r.id}`,status:form?.id,cells:[r.id.slice(0,8),form?.title??"Deleted form",members.find(m=>m.id===form?.ownerId)?.email??"—",r.respondentEmail??"Anonymous",formatDateTime(r.submittedAt)],searchText:r.id}})} filters={{label:"form",values:allForms.map(f=>f.id)}} exportUrl="/api/admin/responses/export" bulkAction={{label:"Delete",method:"DELETE",path:"/api/admin/responses/:id",destructive:true}} actionKind="responses"/></div>}
+import { CalendarDays, Inbox, MessageSquare, UserRound } from "lucide-react";
+
+export default async function Responses() {
+  const { members, allForms, allResponses, allAnswers } = await adminData();
+  const week = new Date();
+  week.setDate(week.getDate() - 6);
+  const formTitles = Array.from(new Set(allForms.map((f) => f.title)));
+
+  return (
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Platform / Responses"
+        title="All responses"
+        description="Every submission across the platform, with moderation controls."
+      />
+
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <StatCard label="Total responses" value={allResponses.length} icon={<Inbox className="h-3.5 w-3.5" />} detail="All time" tone="brand" />
+        <StatCard label="This month" value={allResponses.filter((r) => r.submittedAt >= monthStart()).length} icon={<CalendarDays className="h-3.5 w-3.5" />} detail="Current UTC month" />
+        <StatCard label="Last 7 days" value={allResponses.filter((r) => r.submittedAt >= week).length} icon={<MessageSquare className="h-3.5 w-3.5" />} detail="Rolling week" />
+        <StatCard label="Anonymous" value={allResponses.filter((r) => !r.respondentEmail).length} icon={<UserRound className="h-3.5 w-3.5" />} detail="No email provided" />
+      </div>
+
+      <AdminTable
+        columns={["Form", "Respondent", "Submitted", "Answers", "Owner"]}
+        rows={allResponses.map((response) => {
+          const form = allForms.find((f) => f.id === response.formId);
+          return {
+            id: response.id,
+            href: `/admin/responses/${response.id}`,
+            status: form?.title ?? "Deleted form",
+            cells: [
+              form?.title ?? "Deleted form",
+              response.respondentEmail ?? "Anonymous",
+              formatDateTime(response.submittedAt),
+              String(allAnswers.filter((a) => a.responseId === response.id).length),
+              members.find((m) => m.id === form?.ownerId)?.email ?? "—",
+            ],
+          };
+        })}
+        filters={{ label: "forms", values: formTitles }}
+        actionKind="responses"
+      />
+    </div>
+  );
+}
+
+export const metadata = { title: "Responses" };

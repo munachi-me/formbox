@@ -13,7 +13,6 @@ import {
   LockKeyhole,
   MessageSquare,
   MousePointer2,
-  Sparkles,
   Star,
   Users,
   Zap,
@@ -229,13 +228,6 @@ const FEATURES = [
     description:
       "Owner-only access, server-side validation, rate-limited submissions, and no third-party tracking.",
   },
-  {
-    icon: Sparkles,
-    title: "Optional AI assistance",
-    description:
-      "Draft a form or sharpen a question when the AI gateway is configured. Always reviewed by you.",
-    span: "lg:col-span-2",
-  },
 ];
 
 export function FeatureGrid() {
@@ -449,7 +441,6 @@ export function PricingGrid({
                   ["Responses / month", plan.limits.monthlyResponses],
                   ["Stored responses", plan.limits.storedResponses],
                   ["Cover storage", `${Math.round(plan.limits.storageBytes / 1048576)} MB`],
-                  ["AI requests / month", plan.limits.monthlyAiRequests],
                 ].map(([label, value]) => (
                   <div key={label as string} className="flex items-center justify-between gap-3">
                     <dt className="text-muted">{label}</dt>

@@ -19,7 +19,6 @@ import {
   MousePointer2,
   ShieldCheck,
   Smartphone,
-  Sparkles,
   SlidersHorizontal,
 } from "lucide-react";
 
@@ -80,9 +79,9 @@ const DETAILS = [
     text: "Every private API handler verifies the signed session and form ownership. Public routes expose published forms only.",
   },
   {
-    icon: Sparkles,
-    title: "AI is optional",
-    text: "When an AI gateway is configured, you can draft a form or improve a question. Results stay a draft until you review and save them.",
+    icon: Layers,
+    title: "Templates stay editable",
+    text: "Start from a template and every question, option, and setting remains yours to change.",
   },
 ];
 

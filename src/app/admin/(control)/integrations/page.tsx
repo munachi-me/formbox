@@ -1,7 +1,6 @@
 import { getEnv, integrationsConfigured } from "@/lib/env";
 import { Badge, PageHeader, Panel, StatCard } from "@/components/ui";
 import {
-  BrainCircuit,
   CheckCircle2,
   Cloud,
   Database,
@@ -54,15 +53,6 @@ export default async function Integrations() {
       note: flags.objectStorage ? `Bucket ${env.S3_BUCKET}` : "Covers disabled",
     },
     {
-      key: "aiGateway",
-      name: "AI gateway",
-      icon: BrainCircuit,
-      configured: flags.aiGateway,
-      description: "Powers form generation and writing suggestions in the builder.",
-      env: ["NEON_AI_GATEWAY_BASE_URL", "NEON_AI_GATEWAY_TOKEN"],
-      note: flags.aiGateway ? "Credentials configured" : "AI features hidden",
-    },
-    {
       key: "realtime",
       name: "Realtime",
       icon: Radio,
@@ -83,10 +73,9 @@ export default async function Integrations() {
         description="Service configuration detected at runtime. Secrets are never displayed."
       />
 
-      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
         <StatCard label="Configured services" value={configuredCount} icon={<Plug className="h-3.5 w-3.5" />} detail={`of ${services.length} detected`} tone="brand" />
         <StatCard label="Object storage" value={flags.objectStorage ? "On" : "Off"} icon={<Cloud className="h-3.5 w-3.5" />} detail={flags.objectStorage ? "Credentials configured" : "Covers disabled"} />
-        <StatCard label="AI gateway" value={flags.aiGateway ? "On" : "Off"} icon={<BrainCircuit className="h-3.5 w-3.5" />} detail={flags.aiGateway ? "Credentials configured" : "AI tools hidden"} />
         <StatCard label="Runtime" value={process.env.NODE_ENV === "production" ? "Production" : "Development"} icon={<Server className="h-3.5 w-3.5" />} detail={env.PORT ? `Port ${env.PORT}` : "Default port"} />
       </div>
 

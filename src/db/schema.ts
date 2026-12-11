@@ -217,5 +217,5 @@ export const platformSettings=pgTable("platform_settings",{
 export const plans=pgTable("plans",{
  id:text("id").primaryKey(),limits:jsonb("limits").$type<PlanLimits>().notNull(),features:jsonb("features").$type<PlanFeatures>().notNull(),available:boolean("available").notNull().default(false),updatedAt:timestamp("updated_at",{withTimezone:true}).notNull().defaultNow()
 });
-export type PlanLimits={forms:number;publishedForms:number;questions:number;monthlyResponses:number;storedResponses:number;fileQuestions:number;fileBytes:number;storageBytes:number;monthlyAiRequests:number};
-export type PlanFeatures={basicAnalytics:boolean;csvExport:boolean;advancedAnalytics:boolean;removeBranding:boolean;customThemes:boolean;ai:boolean;teams:boolean};
+export type PlanLimits={forms:number;publishedForms:number;questions:number;monthlyResponses:number;storedResponses:number;fileQuestions:number;fileBytes:number;storageBytes:number};
+export type PlanFeatures={basicAnalytics:boolean;csvExport:boolean;advancedAnalytics:boolean;removeBranding:boolean;customThemes:boolean;teams:boolean};

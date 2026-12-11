@@ -7,6 +7,26 @@ import { Button, Input, Label, Switch } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { Check } from "lucide-react";
 
+const LIMIT_KEYS: (keyof PlanLimits)[] = [
+  "forms",
+  "publishedForms",
+  "questions",
+  "monthlyResponses",
+  "storedResponses",
+  "fileQuestions",
+  "fileBytes",
+  "storageBytes",
+];
+
+const FEATURE_KEYS: (keyof PlanFeatures)[] = [
+  "basicAnalytics",
+  "csvExport",
+  "advancedAnalytics",
+  "removeBranding",
+  "customThemes",
+  "teams",
+];
+
 const LIMIT_LABELS: Record<keyof PlanLimits, { label: string; hint?: string }> = {
   forms: { label: "Forms" },
   publishedForms: { label: "Published forms" },
@@ -16,7 +36,6 @@ const LIMIT_LABELS: Record<keyof PlanLimits, { label: string; hint?: string }> =
   fileQuestions: { label: "File questions" },
   fileBytes: { label: "File bytes", hint: "Per file" },
   storageBytes: { label: "Cover storage", hint: "Bytes" },
-  monthlyAiRequests: { label: "AI requests / month" },
 };
 
 const FEATURE_LABELS: Record<keyof PlanFeatures, string> = {
@@ -25,7 +44,6 @@ const FEATURE_LABELS: Record<keyof PlanFeatures, string> = {
   advancedAnalytics: "Advanced analytics",
   removeBranding: "Remove branding",
   customThemes: "Custom themes",
-  ai: "AI assistance",
   teams: "Team workflows",
 };
 
@@ -40,8 +58,12 @@ export function PlanEditor({
 }) {
   const router = useRouter();
   const { toast } = useToast();
-  const [l, setL] = useState(limits);
-  const [f, setF] = useState(features);
+  const [l, setL] = useState<PlanLimits>(
+    () => Object.fromEntries(LIMIT_KEYS.map((key) => [key, limits[key]])) as PlanLimits
+  );
+  const [f, setF] = useState<PlanFeatures>(
+    () => Object.fromEntries(FEATURE_KEYS.map((key) => [key, features[key]])) as PlanFeatures
+  );
   const [busy, setBusy] = useState(false);
 
   async function save(e: React.FormEvent) {
@@ -71,7 +93,7 @@ export function PlanEditor({
           Limits
         </p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {(Object.keys(l) as (keyof PlanLimits)[]).map((key) => (
+          {LIMIT_KEYS.map((key) => (
             <div key={key}>
               <Label htmlFor={`${id}-${key}`} hint={LIMIT_LABELS[key]?.hint}>
                 {LIMIT_LABELS[key]?.label ?? key}
@@ -100,7 +122,7 @@ export function PlanEditor({
           Features
         </p>
         <div className="grid gap-x-6 gap-y-1 rounded-lg border border-line bg-canvas/40 p-3 sm:grid-cols-2">
-          {(Object.keys(f) as (keyof PlanFeatures)[]).map((key) => (
+          {FEATURE_KEYS.map((key) => (
             <Switch
               key={key}
               label={FEATURE_LABELS[key] ?? key}

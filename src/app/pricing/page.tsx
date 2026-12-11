@@ -29,13 +29,12 @@ const FAQ = [
   },
 ];
 
-const FEATURE_ROWS: { label: string; key: "basicAnalytics" | "csvExport" | "advancedAnalytics" | "removeBranding" | "customThemes" | "ai" | "teams" }[] = [
+const FEATURE_ROWS: { label: string; key: "basicAnalytics" | "csvExport" | "advancedAnalytics" | "removeBranding" | "customThemes" | "teams" }[] = [
   { label: "Response analytics", key: "basicAnalytics" },
   { label: "CSV export", key: "csvExport" },
   { label: "Advanced analytics", key: "advancedAnalytics" },
   { label: "Remove FormBox branding", key: "removeBranding" },
   { label: "Custom themes", key: "customThemes" },
-  { label: "AI assistance", key: "ai" },
   { label: "Team workflows", key: "teams" },
 ];
 
@@ -104,7 +103,6 @@ export default async function Pricing() {
                   ["Questions per form", "questions"],
                   ["Responses per calendar month (UTC)", "monthlyResponses"],
                   ["Retained responses", "storedResponses"],
-                  ["AI requests per month", "monthlyAiRequests"],
                 ].map(([label, key]) => (
                   <tr key={key} className="hover:bg-subtle/50">
                     <Td className="text-[12.5px] text-muted">{label}</Td>

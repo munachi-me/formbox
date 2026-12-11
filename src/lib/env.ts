@@ -18,8 +18,6 @@ const schema = z.object({
   AWS_SECRET_ACCESS_KEY: z.string().optional(),
   AWS_REGION: z.string().optional(),
   S3_BUCKET: z.string().optional(),
-  NEON_AI_GATEWAY_BASE_URL: optionalUrl,
-  NEON_AI_GATEWAY_TOKEN: z.string().optional(),
   NEON_REALTIME_URL: optionalUrl,
   NEON_REALTIME_SECRET: z.string().optional(),
 });
@@ -44,7 +42,6 @@ export function integrationsConfigured() {
     database: Boolean(e.DATABASE_URL || e.DATABASE_URL_POOLED),
     authentication: Boolean(e.AUTH_SECRET),
     objectStorage: Boolean(e.AWS_ENDPOINT_URL_S3 && e.AWS_ACCESS_KEY_ID && e.AWS_SECRET_ACCESS_KEY && e.AWS_REGION && e.S3_BUCKET),
-    aiGateway: Boolean(e.NEON_AI_GATEWAY_BASE_URL && e.NEON_AI_GATEWAY_TOKEN),
     realtime: Boolean(e.NEON_REALTIME_URL && e.NEON_REALTIME_SECRET),
     managedAuth: Boolean(e.NEON_AUTH_BASE_URL && !e.NEON_AUTH_BASE_URL.includes("<")),
   };

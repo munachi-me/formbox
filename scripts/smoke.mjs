@@ -19,7 +19,6 @@ const other={name:"Other Tester",email:`smoke-other-${unique}@example.com`,passw
 try {
  let r=await request("/dashboard");ok(r.status===307,"Unauthorized dashboard access redirects");
  r=await request("/api/forms");ok(r.status===401,"Private forms endpoint rejects visitors");
- r=await request("/api/ai/form",{method:"POST",body:{prompt:"Create a contact form with name and email"}});ok(r.status===401,"AI endpoint rejects visitors");
  r=await request("/api/auth/register",{method:"POST",body:user});ok(r.status===201&&!!r.cookie,"Registration creates a session");const session=r.cookie;
  r=await request("/api/auth/register",{method:"POST",body:user});ok(r.status===409,"Duplicate email is rejected");
  r=await request("/api/auth/login",{method:"POST",body:{email:user.email,password:user.password}});ok(r.status===200,"Login works");

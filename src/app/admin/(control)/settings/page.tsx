@@ -48,10 +48,6 @@ export default async function Settings() {
                 <dd><Badge tone={flags.objectStorage ? "success" : "neutral"} dot>{flags.objectStorage ? "Connected" : "Off"}</Badge></dd>
               </div>
               <div className="flex items-center justify-between">
-                <dt className="text-muted">AI gateway</dt>
-                <dd><Badge tone={flags.aiGateway ? "success" : "neutral"} dot>{flags.aiGateway ? "Connected" : "Off"}</Badge></dd>
-              </div>
-              <div className="flex items-center justify-between">
                 <dt className="text-muted">Database</dt>
                 <dd><Badge tone={flags.database ? "success" : "neutral"} dot>{flags.database ? "Connected" : "Local"}</Badge></dd>
               </div>

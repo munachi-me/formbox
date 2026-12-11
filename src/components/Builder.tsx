@@ -20,7 +20,6 @@ import {
 } from "./ui";
 import { useToast } from "./Toast";
 import { CoverControl } from "./CoverControl";
-import { AiAssistant, type AiDraft } from "./AiAssistant";
 import {
   AlignLeft,
   ArrowLeft,
@@ -200,14 +199,12 @@ function QuestionPreview({ q }: { q: DraftQuestion }) {
 export function Builder({
   initialForm,
   initialQuestions,
-  aiAvailable = false,
   storageAvailable = false,
   questionLimit = 15,
 }: {
   questionLimit?: number;
   initialForm: Form;
   initialQuestions: Question[];
-  aiAvailable?: boolean;
   storageAvailable?: boolean;
 }) {
   const router = useRouter();
@@ -407,38 +404,13 @@ export function Builder({
     toast("Public link copied to clipboard");
   };
 
-  const applyAi = (draft: AiDraft) => {
-    setForm((x) => ({ ...x, title: draft.title, description: draft.description }));
-    setQuestions(draft.questions.map((q, i) => ({ ...q, key: crypto.randomUUID(), settings: {}, position: i })));
-    setSelected(null);
-    mark();
-  };
-
-  const suggest = async (mode: "wording" | "options" | "description" | "questions" | "redundancy") => {
-    try {
-      const r = await fetch("/api/ai/suggest", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode, title: form.title, questions: questions.map((q) => q.title) }),
-      });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error);
-      if (mode === "wording" && active) updateQuestion(active.key, { title: d.suggestion });
-      else if (mode === "options" && active) updateQuestion(active.key, { options: d.options });
-      else if (mode === "description") updateForm({ description: d.suggestion });
-      else toast(d.suggestion || d.options.join("; "), "info");
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "AI assistance unavailable", "error");
-    }
-  };
-
   const active = questions.find((q) => q.key === selected);
   const used = questions.length;
 
   return (
-    <div className="-mx-4 -my-6 sm:-mx-6 sm:-my-7 lg:-mx-8">
+    <div className="-mx-4 -my-6 flex h-[calc(100dvh-3.5rem)] flex-col overflow-hidden sm:-mx-6 sm:-my-7 lg:-mx-8">
       {/* Top bar */}
-      <div className="sticky top-14 z-20 flex min-h-[60px] flex-wrap items-center justify-between gap-2 border-b border-line bg-surface/90 px-3 py-2 backdrop-blur-md sm:px-5">
+      <div className="z-20 flex min-h-[60px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-line bg-surface/90 px-3 py-2 backdrop-blur-md sm:px-5">
         <div className="flex min-w-0 items-center gap-2">
           <Link
             href="/dashboard/forms"
@@ -478,7 +450,6 @@ export function Builder({
         </div>
 
         <div className="flex items-center gap-1.5">
-          <AiAssistant available={aiAvailable} onApply={applyAi} />
           <Badge
             tone={form.status === "published" ? "success" : form.status === "archived" ? "warning" : "neutral"}
             dot
@@ -527,11 +498,11 @@ export function Builder({
         </div>
       </div>
 
-      <div className="flex min-h-[calc(100vh-116px)]">
+      <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* Palette */}
-        <aside className="hidden w-[236px] shrink-0 border-r border-line bg-surface xl:block">
-          <div className="sticky top-[116px] max-h-[calc(100vh-116px)] overflow-y-auto p-3">
-            <div className="mb-3 flex items-center justify-between px-1">
+        <aside data-builder-panel="palette" className="hidden min-h-0 w-[236px] shrink-0 flex-col border-r border-line bg-surface xl:flex">
+          <div className="shrink-0 border-b border-line px-3 pb-2.5 pt-3">
+            <div className="flex items-center justify-between px-1">
               <p className="text-[9.5px] font-semibold uppercase tracking-[0.14em] text-faint">
                 Add a question
               </p>
@@ -542,8 +513,10 @@ export function Builder({
             <Progress
               value={used / Math.max(1, questionLimit)}
               tone={used >= questionLimit ? "danger" : "brand"}
-              className="mb-4"
+              className="mt-3"
             />
+          </div>
+          <div data-builder-scroll="palette" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
             {PALETTE.map((group) => (
               <div key={group.group} className="mb-4">
                 <p className="mb-1.5 px-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-faint">
@@ -576,7 +549,7 @@ export function Builder({
         </aside>
 
         {/* Canvas */}
-        <div className="min-w-0 flex-1 bg-canvas/70 px-3 py-5 sm:px-6 sm:py-7">
+        <div data-builder-panel="canvas" className="min-w-0 flex-1 overflow-y-auto overscroll-contain bg-canvas/70 px-3 py-5 sm:px-6 sm:py-7">
           <div className="mx-auto max-w-[640px]">
             <div className="mb-3 flex items-center justify-between">
               <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-faint">
@@ -742,14 +715,15 @@ export function Builder({
 
         {/* Inspector */}
         <aside
+          data-builder-panel="inspector"
           className={cn(
-            "w-full shrink-0 border-line bg-surface lg:static lg:block lg:w-[320px] lg:border-l",
+            "min-h-0 w-full shrink-0 flex-col overflow-hidden border-line bg-surface lg:flex lg:w-[320px] lg:border-l",
             panel
-              ? "fixed inset-x-0 bottom-0 top-14 z-40 overflow-y-auto border-t shadow-lg lg:shadow-none"
+              ? "fixed inset-x-0 bottom-0 top-14 z-40 flex border-t shadow-lg lg:static lg:z-auto lg:border-t-0 lg:shadow-none"
               : "hidden"
           )}
         >
-          <div className="sticky top-0 z-10 flex items-center border-b border-line bg-surface">
+          <div className="z-10 flex shrink-0 items-center border-b border-line bg-surface">
             <button
               onClick={() => setTab("question")}
               className={cn(
@@ -781,7 +755,7 @@ export function Builder({
             </button>
           </div>
 
-          <div className="space-y-4 p-4">
+          <div data-builder-scroll="inspector" className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4">
             {tab === "form" ? (
               <>
                 <div>
@@ -805,14 +779,6 @@ export function Builder({
                     onChange={(e) => updateSettings({ submitButtonText: e.target.value })}
                   />
                 </div>
-                {aiAvailable && (
-                  <button
-                    onClick={() => suggest("description")}
-                    className="text-[10.5px] font-medium text-brand-strong hover:underline dark:text-brand"
-                  >
-                    ✳ Suggest a description
-                  </button>
-                )}
                 <div>
                   <Label htmlFor="confirmation">Confirmation message</Label>
                   <Textarea
@@ -898,16 +864,6 @@ export function Builder({
                     ))}
                   </Select>
                 </div>
-                {aiAvailable && (
-                  <div className="flex gap-3 text-[10.5px]">
-                    <button onClick={() => suggest("wording")} className="font-medium text-brand-strong hover:underline dark:text-brand">
-                      ✳ Improve wording
-                    </button>
-                    <button onClick={() => suggest("redundancy")} className="font-medium text-brand-strong hover:underline dark:text-brand">
-                      Check redundancy
-                    </button>
-                  </div>
-                )}
                 <div>
                   <Label htmlFor="q-title">Question title</Label>
                   <Input
@@ -993,14 +949,6 @@ export function Builder({
                   <div>
                     <div className="mb-1.5 flex items-center justify-between">
                       <Label className="mb-0">Options</Label>
-                      {aiAvailable && (
-                        <button
-                          onClick={() => suggest("options")}
-                          className="text-[10.5px] font-medium text-brand-strong hover:underline dark:text-brand"
-                        >
-                          ✳ Suggest
-                        </button>
-                      )}
                     </div>
                     <div className="space-y-1.5">
                       {active.options.map((option, i) => (

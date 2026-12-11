@@ -20,7 +20,6 @@ const FEATURE_LABELS = {
   advancedAnalytics: "Advanced analytics",
   removeBranding: "No branding",
   customThemes: "Custom themes",
-  ai: "AI assist",
   teams: "Teams",
 } as const;
 

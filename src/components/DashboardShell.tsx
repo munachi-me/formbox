@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { Logo } from "./brand";
 import { ThemeToggle } from "./ThemeToggle";
+import { NotificationBell } from "./NotificationBell";
 import { useToast } from "./Toast";
 import { CommandPalette, CommandTrigger } from "./CommandPalette";
 import { Avatar, Badge, Button, Progress } from "./ui";
@@ -40,7 +41,7 @@ const NAV = [
   {
     group: "Account",
     items: [
-      { href: "/dashboard/plan", label: "Plan & usage", icon: CreditCard },
+      { href: "/dashboard/settings/plan", label: "Plan & usage", icon: CreditCard },
       { href: "/dashboard/settings", label: "Settings", icon: Settings },
     ],
   },
@@ -53,7 +54,9 @@ type Usage = {
 };
 
 function isActive(path: string, href: string) {
-  return href === "/dashboard" ? path === href : path.startsWith(href);
+  if (href === "/dashboard") return path === href;
+  if (href === "/dashboard/settings") return path === href || (path.startsWith(`${href}/`) && path !== "/dashboard/settings/plan");
+  return path.startsWith(href);
 }
 
 export function DashboardShell({
@@ -61,7 +64,7 @@ export function DashboardShell({
   user,
 }: {
   children: React.ReactNode;
-  user: { name: string; email: string };
+  user: { name: string; email: string; avatarUrl?: string | null };
 }) {
   const path = usePathname();
   const router = useRouter();
@@ -333,6 +336,7 @@ export function DashboardShell({
 
           <div className="flex items-center gap-1.5">
             <CommandTrigger onClick={() => setCommand(true)} />
+            <NotificationBell />
             <ThemeToggle />
             <div className="relative">
               <button
@@ -341,7 +345,7 @@ export function DashboardShell({
                 aria-label="Profile menu"
                 className="flex items-center gap-1.5 rounded-lg p-1 transition-colors hover:bg-subtle"
               >
-                <Avatar name={user.name} />
+                <Avatar name={user.name} src={user.avatarUrl} />
                 <ChevronDown className="hidden h-3 w-3 text-faint sm:block" />
               </button>
               {profile && (
@@ -362,7 +366,7 @@ export function DashboardShell({
                         <Settings className="h-3.5 w-3.5 text-muted" /> Settings
                       </Link>
                       <Link
-                        href="/pricing"
+                        href="/dashboard/settings/plan"
                         onClick={() => setProfile(false)}
                         className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] text-ink hover:bg-subtle"
                       >

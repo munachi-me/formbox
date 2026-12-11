@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { Form, FormStatus } from "@/db/schema";
+import type { DateFormatPreference, FormSortPreference, FormsViewPreference } from "@/lib/preferences-shared";
 import {
   Button,
   ButtonLink,
@@ -56,15 +57,15 @@ function formStatus(form: Item) {
   return form.status;
 }
 
-export function FormsManager({ initial }: { initial: Item[] }) {
+export function FormsManager({ initial, defaultSort = "updated", defaultView = "list", timeZone = "UTC", dateFormat = "medium" }: { initial: Item[]; defaultSort?: FormSortPreference; defaultView?: FormsViewPreference; timeZone?: string; dateFormat?: DateFormatPreference }) {
   const router = useRouter();
   const { toast } = useToast();
   const [items, setItems] = useState(initial);
   const [selected, setSelected] = useState<string[]>([]);
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const [sort, setSort] = useState("updated");
-  const [view, setView] = useState<"list" | "grid">("list");
+  const [sort, setSort] = useState<FormSortPreference>(defaultSort);
+  const [view, setView] = useState<FormsViewPreference>(defaultView);
   const [page, setPage] = useState(1);
   const [confirm, setConfirm] = useState<{ ids: string[]; action: Action } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -405,7 +406,7 @@ export function FormsManager({ initial }: { initial: Item[] }) {
             <span className="flex items-center gap-1">
               <MessageSquare className="h-3 w-3" /> {form.responseCount} responses
             </span>
-            <span>{formatDate(form.updatedAt)}</span>
+            <span>{formatDate(form.updatedAt, { timeZone, dateFormat })}</span>
           </div>
         </article>
               ))}
@@ -455,7 +456,7 @@ export function FormsManager({ initial }: { initial: Item[] }) {
           <div className="w-[150px] shrink-0">
             <Select
               value={sort}
-              onChange={(e) => setSort(e.target.value)}
+              onChange={(e) => setSort(e.target.value as FormSortPreference)}
               className="w-full"
               aria-label="Sort forms"
             >
@@ -578,10 +579,10 @@ export function FormsManager({ initial }: { initial: Item[] }) {
                     </span>
                   </Td>
                   <Td className="whitespace-nowrap text-[11.5px] text-muted">
-                    {formatDate(form.createdAt)}
+                    {formatDate(form.createdAt, { timeZone, dateFormat })}
                   </Td>
                   <Td className="whitespace-nowrap text-[11.5px] text-muted">
-                    {formatDate(form.updatedAt)}
+                    {formatDate(form.updatedAt, { timeZone, dateFormat })}
                   </Td>
                   <Td>
                     <RowMenu label={`Actions for ${form.title}`} items={menuItems(form)} />

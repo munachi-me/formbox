@@ -3,6 +3,7 @@
 import * as React from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import Image from "next/image";
 import {
   Check,
   ChevronLeft,
@@ -602,15 +603,34 @@ export function Progress({
   );
 }
 
-export function Avatar({ name, className }: { name: string; className?: string }) {
+export function Avatar({
+  name,
+  className,
+  src,
+}: {
+  name: string;
+  className?: string;
+  src?: string | null;
+}) {
   return (
     <span
       className={cn(
-        "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[10px] font-semibold text-brand-strong ring-1 ring-line",
+        "flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand-soft text-[10px] font-semibold text-brand-strong ring-1 ring-line",
         className
       )}
     >
-      {initials(name)}
+      {src ? (
+        <Image
+          src={src}
+          alt={name}
+          width={96}
+          height={96}
+          unoptimized
+          className="h-full w-full object-cover"
+        />
+      ) : (
+        initials(name)
+      )}
     </span>
   );
 }

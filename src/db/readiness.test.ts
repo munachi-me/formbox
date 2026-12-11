@@ -19,7 +19,9 @@ describe("deployment schema readiness", () => {
     expect(await inspectSchema(schema)).toEqual(["platform_settings", "plans"]);
   });
   it("detects a partially applied migration", async () => {
-    expect(await inspectSchema(fakeSchema(all, { ...columns, users: ["suspended_at"] }))).toEqual(["users.plan_id"]);
+    expect(await inspectSchema(fakeSchema(all, { ...columns, users: ["suspended_at"] }))).toEqual(
+      requiredColumns.users.filter((column) => column !== "suspended_at").map((column) => `users.${column}`)
+    );
   });
   it("accepts all required tables and columns", async () => {
     expect(await inspectSchema(fakeSchema(all, columns))).toEqual([]);

@@ -31,7 +31,81 @@ export const users = pgTable("users", {
     .defaultNow(),
   suspendedAt: timestamp("suspended_at", {withTimezone:true}),
   planId:text("plan_id").notNull().default("free").references(()=>plans.id),
+  avatarKey:text("avatar_key"),
+  avatarMime:text("avatar_mime"),
+  avatarSize:integer("avatar_size"),
+  avatarUpdatedAt:timestamp("avatar_updated_at",{withTimezone:true}),
+  sessionVersion:integer("session_version").notNull().default(0),
 });
+
+export const themePreferenceEnum = ["light", "dark", "system"] as const;
+export const dateFormatEnum = ["medium", "dmy", "mdy", "iso"] as const;
+export const formSortEnum = ["updated", "oldest", "name", "responses"] as const;
+export const formsViewEnum = ["list", "grid"] as const;
+export const notificationTypeEnum = ["response", "usage", "security"] as const;
+
+export type ThemePreference = (typeof themePreferenceEnum)[number];
+export type DateFormatPreference = (typeof dateFormatEnum)[number];
+export type FormSortPreference = (typeof formSortEnum)[number];
+export type FormsViewPreference = (typeof formsViewEnum)[number];
+export type NotificationType = (typeof notificationTypeEnum)[number];
+
+export const userPreferences = pgTable("user_preferences", {
+  userId: uuid("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  theme: text("theme", { enum: themePreferenceEnum }).notNull().default("system"),
+  timezone: text("timezone").notNull().default("UTC"),
+  dateFormat: text("date_format", { enum: dateFormatEnum }).notNull().default("medium"),
+  defaultFormSort: text("default_form_sort", { enum: formSortEnum }).notNull().default("updated"),
+  defaultFormsView: text("default_forms_view", { enum: formsViewEnum }).notNull().default("list"),
+  notifyResponses: boolean("notify_responses").notNull().default(true),
+  notifyUsage: boolean("notify_usage").notNull().default(true),
+  notifySecurity: boolean("notify_security").notNull().default(true),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const userSessions = pgTable(
+  "user_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: text("token_hash").notNull(),
+    userAgent: text("user_agent"),
+    ipHash: text("ip_hash"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastActiveAt: timestamp("last_active_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("user_sessions_token_hash_unique").on(t.tokenHash),
+    index("user_sessions_user_idx").on(t.userId),
+    index("user_sessions_expiry_idx").on(t.expiresAt),
+  ]
+);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    type: text("type", { enum: notificationTypeEnum }).notNull(),
+    title: text("title").notNull(),
+    body: text("body").notNull().default(""),
+    href: text("href"),
+    dedupeKey: text("dedupe_key"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("notifications_user_created_idx").on(t.userId, t.createdAt),
+    uniqueIndex("notifications_user_dedupe_unique").on(t.userId, t.dedupeKey),
+  ]
+);
 
 export const formStatusEnum = ["draft", "published", "archived"] as const;
 export type FormStatus = (typeof formStatusEnum)[number];
@@ -192,6 +266,9 @@ export const answers = pgTable(
 
 export type User = typeof users.$inferSelect;
 export type NewUser = typeof users.$inferInsert;
+export type UserPreferences = typeof userPreferences.$inferSelect;
+export type UserSession = typeof userSessions.$inferSelect;
+export type Notification = typeof notifications.$inferSelect;
 export type Form = typeof forms.$inferSelect;
 export type NewForm = typeof forms.$inferInsert;
 export type Question = typeof questions.$inferSelect;

@@ -5,6 +5,7 @@ import { answers, forms, responses } from "@/db/schema";
 import { displayAnswer } from "@/lib/answers";
 import { getCurrentUser } from "@/lib/auth";
 import { usageFor } from "@/lib/usage";
+import { getUserPreferences } from "@/lib/preferences";
 import { DashboardTrends } from "@/components/DashboardTrends";
 import { NewFormButton } from "@/components/NewFormButton";
 import { UsagePanel } from "@/components/UsagePanel";
@@ -21,7 +22,7 @@ import {
   Th,
   Tr,
 } from "@/components/ui";
-import { formatDate, timeAgo } from "@/lib/utils";
+import { dateKeyInTimeZone, formatDate, shiftDateKey, timeAgo } from "@/lib/utils";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -37,9 +38,10 @@ import {
 
 export default async function Dashboard() {
   const user = (await getCurrentUser())!;
-  const [allForms, account] = await Promise.all([
+  const [allForms, account, preferences] = await Promise.all([
     db.select().from(forms).where(eq(forms.ownerId, user.id)).orderBy(desc(forms.updatedAt)),
     usageFor(user.id),
+    getUserPreferences(user.id),
   ]);
 
   const formIds = allForms.map((f) => f.id);
@@ -51,21 +53,18 @@ export default async function Dashboard() {
         .orderBy(desc(responses.submittedAt))
     : [];
   const now = new Date();
-  const todayStart = new Date(now);
-  todayStart.setHours(0, 0, 0, 0);
-  const weekStart = new Date(todayStart);
-  weekStart.setDate(weekStart.getDate() - 6);
+  const todayKey = dateKeyInTimeZone(now, preferences.timezone);
+  const weekStartKey = shiftDateKey(todayKey, -6);
+  const responseKeys = new Map(myResponses.map((response) => [response.id, dateKeyInTimeZone(response.submittedAt, preferences.timezone)]));
 
-  const todayCount = myResponses.filter((r) => r.submittedAt >= todayStart).length;
-  const weekCount = myResponses.filter((r) => r.submittedAt >= weekStart).length;
+  const todayCount = myResponses.filter((r) => responseKeys.get(r.id) === todayKey).length;
+  const weekCount = myResponses.filter((r) => (responseKeys.get(r.id) ?? "") >= weekStartKey).length;
 
   const days = Array.from({ length: 14 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - 13 + i);
-    const date = d.toISOString().slice(0, 10);
+    const date = shiftDateKey(todayKey, -13 + i);
     return {
-      label: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
-      count: myResponses.filter((r) => r.submittedAt.toISOString().slice(0, 10) === date).length,
+      label: formatDate(new Date(`${date}T00:00:00Z`), { timeZone: "UTC", dateFormat: preferences.dateFormat }),
+      count: myResponses.filter((r) => responseKeys.get(r.id) === date).length,
     };
   });
   const last14 = days.reduce((n, d) => n + d.count, 0);
@@ -98,7 +97,7 @@ export default async function Dashboard() {
   const monthLimit = account.limits.monthlyResponses;
   const remaining = Math.max(0, monthLimit - account.usage.monthlyResponses);
 
-  const hour = now.getHours();
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: preferences.timezone, hour: "numeric", hourCycle: "h23" }).format(now));
   const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
 
   return (
@@ -274,7 +273,7 @@ export default async function Dashboard() {
                       {counts.get(form.id) ?? 0}
                     </Td>
                     <Td align="right" className="whitespace-nowrap text-[11.5px] text-muted">
-                      {formatDate(form.updatedAt)}
+                      {formatDate(form.updatedAt, { timeZone: preferences.timezone, dateFormat: preferences.dateFormat })}
                     </Td>
                   </Tr>
                 ))}

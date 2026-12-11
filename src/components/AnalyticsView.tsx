@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import type { Form, QuestionType } from "@/db/schema";
+import type { DateFormatPreference } from "@/lib/preferences-shared";
+import { dateKeyInTimeZone, formatDate, shiftDateKey } from "@/lib/utils";
 import {
   Badge,
   ButtonLink,
@@ -51,19 +53,22 @@ export function AnalyticsView({
   total,
   trends,
   insights,
+  timeZone = "UTC",
+  dateFormat = "medium",
 }: {
   form: Form;
   total: number;
   trends: { date: string; count: number }[];
   insights: Insight[];
+  timeZone?: string;
+  dateFormat?: DateFormatPreference;
 }) {
+  const todayKey = dateKeyInTimeZone(new Date(), timeZone);
   const days = Array.from({ length: 14 }, (_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() - 13 + i);
-    const key = d.toISOString().slice(0, 10);
+    const key = shiftDateKey(todayKey, -13 + i);
     return {
       date: key,
-      label: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+      label: formatDate(new Date(`${key}T00:00:00Z`), { timeZone: "UTC", dateFormat }),
       count: trends.find((t) => t.date === key)?.count ?? 0,
     };
   });

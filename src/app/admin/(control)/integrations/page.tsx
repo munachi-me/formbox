@@ -1,19 +1,42 @@
+import { desc, eq } from "drizzle-orm";
+import { db } from "@/db/client";
+import { formIntegrations, integrationDeliveries } from "@/db/schema";
+import { deliveryStats } from "@/lib/integrations";
 import { getEnv, integrationsConfigured } from "@/lib/env";
-import { Badge, PageHeader, Panel, StatCard } from "@/components/ui";
+import { Badge, PageHeader, Panel, StatCard, Table, Td, Th, Tr } from "@/components/ui";
 import {
   CheckCircle2,
   Cloud,
   Database,
   Fingerprint,
+  Mail,
   Plug,
   Radio,
-  Server,
   ShieldCheck,
+  Webhook,
 } from "lucide-react";
 
 export default async function Integrations() {
   const flags = integrationsConfigured();
   const env = getEnv();
+  const [stats, failures] = await Promise.all([
+    deliveryStats(),
+    db
+      .select({
+        id: integrationDeliveries.id,
+        status: integrationDeliveries.status,
+        attempts: integrationDeliveries.attempts,
+        lastError: integrationDeliveries.lastError,
+        createdAt: integrationDeliveries.createdAt,
+        name: formIntegrations.name,
+        type: formIntegrations.type,
+      })
+      .from(integrationDeliveries)
+      .innerJoin(formIntegrations, eq(formIntegrations.id, integrationDeliveries.integrationId))
+      .where(eq(integrationDeliveries.status, "failed"))
+      .orderBy(desc(integrationDeliveries.createdAt))
+      .limit(8),
+  ]);
 
   const services = [
     {
@@ -53,6 +76,15 @@ export default async function Integrations() {
       note: flags.objectStorage ? `Bucket ${env.S3_BUCKET}` : "Covers disabled",
     },
     {
+      key: "email",
+      name: "Email notifications",
+      icon: Mail,
+      configured: flags.email,
+      description: "Transactional response notifications delivered through Resend.",
+      env: ["RESEND_API_KEY", "EMAIL_FROM"],
+      note: flags.email ? "Provider configured" : "Optional — not configured",
+    },
+    {
       key: "realtime",
       name: "Realtime",
       icon: Radio,
@@ -75,8 +107,9 @@ export default async function Integrations() {
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
         <StatCard label="Configured services" value={configuredCount} icon={<Plug className="h-3.5 w-3.5" />} detail={`of ${services.length} detected`} tone="brand" />
-        <StatCard label="Object storage" value={flags.objectStorage ? "On" : "Off"} icon={<Cloud className="h-3.5 w-3.5" />} detail={flags.objectStorage ? "Credentials configured" : "Covers disabled"} />
-        <StatCard label="Runtime" value={process.env.NODE_ENV === "production" ? "Production" : "Development"} icon={<Server className="h-3.5 w-3.5" />} detail={env.PORT ? `Port ${env.PORT}` : "Default port"} />
+        <StatCard label="Webhook deliveries" value={stats.total} icon={<Webhook className="h-3.5 w-3.5" />} detail={`${stats.last24h} in the last 24 hours`} />
+        <StatCard label="Delivery failures" value={stats.failures} icon={<Plug className="h-3.5 w-3.5" />} detail={stats.failures ? "Review the failure log" : "No failed deliveries"} tone={stats.failures ? "brand" : "default"} />
+        <StatCard label="Email provider" value={flags.email ? "On" : "Off"} icon={<Mail className="h-3.5 w-3.5" />} detail={flags.email ? "Notifications can be delivered" : "Email integrations will fail"} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
@@ -110,6 +143,27 @@ export default async function Integrations() {
           </div>
         ))}
       </div>
+
+      <Panel title="Delivery health" description="Recent webhook and email failures across all forms" flush>
+        {failures.length ? (
+          <Table minWidth="min-w-[680px]">
+            <thead><tr><Th>Integration</Th><Th>Type</Th><Th>Attempts</Th><Th>Error</Th><Th align="right">When</Th></tr></thead>
+            <tbody>
+              {failures.map((failure) => (
+                <Tr key={failure.id}>
+                  <Td className="font-medium text-ink">{failure.name}</Td>
+                  <Td className="text-muted">{failure.type}</Td>
+                  <Td className="tabular-nums text-muted">{failure.attempts}</Td>
+                  <Td className="max-w-[360px] truncate text-[11px] text-danger">{failure.lastError ?? "Unknown error"}</Td>
+                  <Td align="right" className="whitespace-nowrap text-[11px] text-muted">{failure.createdAt.toLocaleString()}</Td>
+                </Tr>
+              ))}
+            </tbody>
+          </Table>
+        ) : (
+          <div className="px-5 py-8 text-center text-[12px] text-muted">No failed deliveries recorded.</div>
+        )}
+      </Panel>
 
       <Panel title="Configuration policy" description="How FormBox handles service credentials">
         <ul className="space-y-2.5 text-[11.5px] leading-5 text-muted">

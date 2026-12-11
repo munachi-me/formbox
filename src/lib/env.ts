@@ -20,6 +20,9 @@ const schema = z.object({
   S3_BUCKET: z.string().optional(),
   NEON_REALTIME_URL: optionalUrl,
   NEON_REALTIME_SECRET: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().optional(),
+  EMAIL_REPLY_TO: z.string().optional(),
 });
 
 export function getEnv() {
@@ -44,5 +47,6 @@ export function integrationsConfigured() {
     objectStorage: Boolean(e.AWS_ENDPOINT_URL_S3 && e.AWS_ACCESS_KEY_ID && e.AWS_SECRET_ACCESS_KEY && e.AWS_REGION && e.S3_BUCKET),
     realtime: Boolean(e.NEON_REALTIME_URL && e.NEON_REALTIME_SECRET),
     managedAuth: Boolean(e.NEON_AUTH_BASE_URL && !e.NEON_AUTH_BASE_URL.includes("<")),
+    email: Boolean(e.RESEND_API_KEY && e.EMAIL_FROM),
   };
 }

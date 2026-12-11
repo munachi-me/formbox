@@ -69,7 +69,7 @@ async function main() {
     const { db } = await import("./client");
     const { sql: raw } = await import("drizzle-orm");
     // Same checks as hosted mode, via Drizzle's PGlite connection.
-    for (const table of ["platform_settings", "plans", "admin_login_attempts", "managed_templates"] as const) {
+    for (const table of ["platform_settings", "plans", "admin_login_attempts", "managed_templates", "form_pages", "form_events", "auth_attempts", "form_integrations", "integration_deliveries"] as const) {
       const rows = await db.execute(raw`select to_regclass(${table})::text as name`);
       if (!("rows" in rows ? rows.rows[0]?.name : rows[0]?.name)) throw new Error(`Schema verification failed: missing ${table}`);
     }

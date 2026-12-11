@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { answers, forms, responses } from "@/db/schema";
 import { displayAnswer } from "@/lib/answers";
@@ -45,36 +45,59 @@ export default async function Dashboard() {
   ]);
 
   const formIds = allForms.map((f) => f.id);
-  const myResponses = formIds.length
-    ? await db
-        .select()
-        .from(responses)
-        .where(inArray(responses.formId, formIds))
-        .orderBy(desc(responses.submittedAt))
-    : [];
   const now = new Date();
   const todayKey = dateKeyInTimeZone(now, preferences.timezone);
-  const weekStartKey = shiftDateKey(todayKey, -6);
-  const responseKeys = new Map(myResponses.map((response) => [response.id, dateKeyInTimeZone(response.submittedAt, preferences.timezone)]));
+  const timeZone = preferences.timezone;
+  const dayStart = sql`((date_trunc('day', now() at time zone ${timeZone})) at time zone ${timeZone})`;
+  const weekStart = sql`((date_trunc('day', now() at time zone ${timeZone}) - interval '6 days') at time zone ${timeZone})`;
+  const fourteenDaysAgo = new Date(now.getTime() - 14 * 86_400_000);
+  const dayKey = sql<string>`to_char(${responses.submittedAt} at time zone ${timeZone}, 'YYYY-MM-DD')`;
 
-  const todayCount = myResponses.filter((r) => responseKeys.get(r.id) === todayKey).length;
-  const weekCount = myResponses.filter((r) => (responseKeys.get(r.id) ?? "") >= weekStartKey).length;
-
+  const [statsRows, countRows, recentResponses, dailyRows] = formIds.length
+    ? await Promise.all([
+        db
+          .select({
+            total: sql<number>`count(*)::int`,
+            today: sql<number>`count(*) filter (where ${responses.submittedAt} >= ${dayStart})::int`,
+            week: sql<number>`count(*) filter (where ${responses.submittedAt} >= ${weekStart})::int`,
+          })
+          .from(responses)
+          .where(inArray(responses.formId, formIds)),
+        db
+          .select({ formId: responses.formId, value: count() })
+          .from(responses)
+          .where(inArray(responses.formId, formIds))
+          .groupBy(responses.formId),
+        db
+          .select()
+          .from(responses)
+          .where(inArray(responses.formId, formIds))
+          .orderBy(desc(responses.submittedAt))
+          .limit(6),
+        db
+          .select({ date: dayKey, value: count() })
+          .from(responses)
+          .where(and(inArray(responses.formId, formIds), gte(responses.submittedAt, fourteenDaysAgo)))
+          .groupBy(sql`1`),
+      ])
+    : [[{ total: 0, today: 0, week: 0 }], [] as { formId: string; value: number }[], [] as (typeof responses.$inferSelect)[], [] as { date: string; value: number }[]];
+  const totalResponses = Number(statsRows[0]?.total ?? 0);
+  const todayCount = Number(statsRows[0]?.today ?? 0);
+  const weekCount = Number(statsRows[0]?.week ?? 0);
+  const counts = new Map(countRows.map((row) => [row.formId, Number(row.value)]));
+  const dailyCounts = new Map(dailyRows.map((row) => [row.date, Number(row.value)]));
   const days = Array.from({ length: 14 }, (_, i) => {
     const date = shiftDateKey(todayKey, -13 + i);
     return {
       label: formatDate(new Date(`${date}T00:00:00Z`), { timeZone: "UTC", dateFormat: preferences.dateFormat }),
-      count: myResponses.filter((r) => responseKeys.get(r.id) === date).length,
+      count: dailyCounts.get(date) ?? 0,
     };
   });
   const last14 = days.reduce((n, d) => n + d.count, 0);
 
-  const counts = new Map<string, number>();
-  for (const r of myResponses) counts.set(r.formId, (counts.get(r.formId) ?? 0) + 1);
   const recentForms = [...allForms]
     .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
     .slice(0, 5);
-  const recentResponses = myResponses.slice(0, 6);
   const recentAnswers = recentResponses.length
     ? await db
         .select({
@@ -93,7 +116,7 @@ export default async function Dashboard() {
   }
   const published = allForms.filter((f) => f.status === "published").length;
   const drafts = allForms.filter((f) => f.status === "draft").length;
-  const avg = allForms.length ? (myResponses.length / allForms.length).toFixed(1) : "0";
+  const avg = allForms.length ? (totalResponses / allForms.length).toFixed(1) : "0";
   const monthLimit = account.limits.monthlyResponses;
   const remaining = Math.max(0, monthLimit - account.usage.monthlyResponses);
 
@@ -161,7 +184,7 @@ export default async function Dashboard() {
         />
         <StatCard
           label="Total responses"
-          value={myResponses.length}
+          value={totalResponses}
           icon={<MessageSquare className="h-3.5 w-3.5" />}
           detail={
             todayCount > 0 ? (
@@ -212,7 +235,7 @@ export default async function Dashboard() {
               {weekCount > 0 ? `${weekCount} this week` : "No responses this week"}
             </Badge>
           </div>
-          {myResponses.length ? (
+          {totalResponses ? (
             <DashboardTrends days={days} />
           ) : (
             <div className="flex h-[216px] items-center justify-center rounded-lg border border-dashed border-line text-center text-[12px] text-muted">
@@ -224,7 +247,7 @@ export default async function Dashboard() {
         <UsagePanel userId={user.id} />
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[1.45fr_1fr]">
+      <div className="grid gap-4 xl:grid-cols-[1.45fr_1fr] xl:items-start">
         <Panel
           title="Recent forms"
           description="Your latest work, ordered by last update"

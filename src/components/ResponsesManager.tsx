@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Answer, Form, Response } from "@/db/schema";
 import {
@@ -25,8 +25,9 @@ import {
 import { SelectionActionPane, type SelectionAction } from "./SelectionActionPane";
 import { useToast } from "./Toast";
 import { displayAnswer } from "@/lib/answers";
-import { dateKeyInTimeZone, formatDateTime, shiftDateKey } from "@/lib/utils";
+import { formatDateTime } from "@/lib/utils";
 import type { DateFormatPreference } from "@/lib/preferences-shared";
+import type { ResponseStats } from "@/lib/responses";
 import {
   ArrowLeft,
   CalendarDays,
@@ -35,6 +36,7 @@ import {
   Download,
   Eye,
   Inbox,
+  Loader2,
   MessageSquare,
   Trash2,
   User,
@@ -44,67 +46,93 @@ type Row = Response & { answers: Answer[] };
 
 const PAGE_SIZE = 20;
 
-export function ResponsesManager({ form, initial, timeZone = "UTC", dateFormat = "medium" }: { form: Form; initial: Row[]; timeZone?: string; dateFormat?: DateFormatPreference }) {
+export function ResponsesManager({
+  form,
+  initial,
+  initialTotal,
+  initialPage,
+  initialPages,
+  initialStats,
+  timeZone = "UTC",
+  dateFormat = "medium",
+}: {
+  form: Form;
+  initial: Row[];
+  initialTotal: number;
+  initialPage: number;
+  initialPages: number;
+  initialStats: ResponseStats;
+  timeZone?: string;
+  dateFormat?: DateFormatPreference;
+}) {
   const { toast } = useToast();
   const [rows, setRows] = useState(initial);
+  const [total, setTotal] = useState(initialTotal);
+  const [page, setPage] = useState(initialPage);
+  const [pages, setPages] = useState(initialPages);
+  const [stats, setStats] = useState(initialStats);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("newest");
   const [range, setRange] = useState("all");
-  const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<Row | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
   const [deleteIds, setDeleteIds] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const firstRender = useRef(true);
 
-  const now = Date.now();
-  const day = 86400000;
-  const todayKey = dateKeyInTimeZone(new Date(), timeZone);
-  const weekStartKey = shiftDateKey(todayKey, -6);
-  const rowKeys = useMemo(() => new Map(rows.map((row) => [row.id, dateKeyInTimeZone(row.submittedAt, timeZone)])), [rows, timeZone]);
-  const todayCount = rows.filter((r) => rowKeys.get(r.id) === todayKey).length;
-  const weekCount = rows.filter((r) => (rowKeys.get(r.id) ?? "") >= weekStartKey).length;
-  const first = rows.length ? Math.min(...rows.map((r) => new Date(r.submittedAt).getTime())) : now;
-  const days = Math.max(1, Math.ceil((now - first) / day));
-
-  const list = useMemo(
-    () =>
-      rows
-        .filter(
-          (r) =>
-            (range === "all" ||
-              (rowKeys.get(r.id) ?? "") >= shiftDateKey(todayKey, -(range === "7" ? 7 : 30))) &&
-            (r.id.toLowerCase().includes(search.toLowerCase()) ||
-              r.respondentEmail?.toLowerCase().includes(search.toLowerCase()) ||
-              r.answers.some((a) => displayAnswer(a.answerValue).toLowerCase().includes(search.toLowerCase())))
-        )
-        .sort((a, b) =>
-          sort === "newest"
-            ? +new Date(b.submittedAt) - +new Date(a.submittedAt)
-            : +new Date(a.submittedAt) - +new Date(b.submittedAt)
-        ),
-    [rows, search, sort, range, rowKeys, todayKey]
+  const load = useCallback(
+    async (targetPage: number) => {
+      setLoading(true);
+      try {
+        const params = new URLSearchParams({
+          page: String(targetPage),
+          pageSize: String(PAGE_SIZE),
+          search,
+          sort,
+          range,
+          tz: timeZone,
+        });
+        const response = await fetch(`/api/forms/${form.id}/responses?${params}`, { cache: "no-store" });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error ?? "Could not load responses");
+        setRows(data.responses ?? []);
+        setTotal(Number(data.total ?? 0));
+        setPages(Number(data.pages ?? 1));
+        setPage(Number(data.page ?? 1));
+        setStats(data.stats ?? initialStats);
+      } catch (error) {
+        toast(error instanceof Error ? error.message : "Could not load responses", "error");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [form.id, initialStats, range, search, sort, timeZone, toast]
   );
 
-  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-  const safePage = Math.min(page, pages);
-  const slice = list.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-  const allSelected = slice.length > 0 && slice.every((r) => checked.includes(r.id));
+  useEffect(() => {
+    if (firstRender.current) {
+      firstRender.current = false;
+      return;
+    }
+    const timer = setTimeout(() => void load(page), 260);
+    return () => clearTimeout(timer);
+  }, [load, page]);
 
+  const allSelected = rows.length > 0 && rows.every((row) => checked.includes(row.id));
   const toggle = (id: string) =>
-    setChecked((v) => (v.includes(id) ? v.filter((x) => x !== id) : [...v, id]));
+    setChecked((value) => (value.includes(id) ? value.filter((item) => item !== id) : [...value, id]));
 
   async function exportSelected(ids: string[]) {
     if (!ids.length || busy) return;
     setBusy(true);
     try {
-      const r = await fetch(
-        `/api/forms/${form.id}/export?ids=${encodeURIComponent(ids.join(","))}`
-      );
-      if (!r.ok) {
-        const data = await r.json().catch(() => ({}));
+      const response = await fetch(`/api/forms/${form.id}/export?ids=${encodeURIComponent(ids.join(","))}`);
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
         throw new Error(data.error ?? "Could not export responses");
       }
-      const blob = await r.blob();
+      const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -114,8 +142,8 @@ export function ResponsesManager({ form, initial, timeZone = "UTC", dateFormat =
       link.remove();
       URL.revokeObjectURL(url);
       toast(`${ids.length} response${ids.length === 1 ? "" : "s"} exported`);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : "Could not export responses", "error");
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not export responses", "error");
     } finally {
       setBusy(false);
     }
@@ -124,39 +152,29 @@ export function ResponsesManager({ form, initial, timeZone = "UTC", dateFormat =
   async function remove() {
     if (!deleteIds?.length || busy) return;
     setBusy(true);
-    let deleted = 0;
-    const failed: { id: string; label: string; message: string }[] = [];
-    for (const id of deleteIds) {
-      const row = rows.find((item) => item.id === id);
-      try {
-        const r = await fetch(`/api/forms/${form.id}/responses/${id}`, { method: "DELETE" });
-        if (!r.ok) {
-          const data = await r.json().catch(() => ({}));
-          throw new Error(data.error ?? "Could not delete response");
-        }
-        setRows((v) => v.filter((x) => x.id !== id));
-        deleted++;
-      } catch (e) {
-        failed.push({
-          id,
-          label: row?.respondentEmail ?? `Response ${id.slice(0, 8)}`,
-          message: e instanceof Error ? e.message : "Could not delete response",
-        });
-      }
-    }
-    setBusy(false);
-    setDeleteIds(null);
-    setChecked(failed.map((item) => item.id));
-    setSelected(null);
-    if (deleted) toast(`${deleted} response${deleted === 1 ? "" : "s"} deleted`);
-    if (failed.length) {
-      const names = failed.slice(0, 2).map((item) => `${item.label} (${item.message})`).join("; ");
-      toast(
-        `${failed.length} response${failed.length === 1 ? "" : "s"} failed${deleted ? `, ${deleted} deleted` : ""}: ${names}${failed.length > 2 ? ` +${failed.length - 2} more` : ""}`,
-        "error"
-      );
+    try {
+      const response = await fetch(`/api/forms/${form.id}/responses`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: deleteIds }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error ?? "Could not delete responses");
+      const count = Number(data.deleted ?? deleteIds.length);
+      toast(`${count} response${count === 1 ? "" : "s"} deleted`);
+      setChecked((value) => value.filter((id) => !deleteIds.includes(id)));
+      setSelected(null);
+      setDeleteIds(null);
+      await load(page);
+    } catch (error) {
+      toast(error instanceof Error ? error.message : "Could not delete responses", "error");
+    } finally {
+      setBusy(false);
     }
   }
+
+  const first = stats.earliest ? new Date(stats.earliest).getTime() : Date.now();
+  const days = Math.max(1, Math.ceil((Date.now() - first) / 86_400_000));
 
   const cards = (
     <>
@@ -165,74 +183,62 @@ export function ResponsesManager({ form, initial, timeZone = "UTC", dateFormat =
           <Checkbox
             aria-label="Select all responses on this page"
             checked={allSelected}
-            onChange={(e) =>
+            onChange={(event) =>
               setChecked(
-                e.target.checked
-                  ? [...new Set([...checked, ...slice.map((r) => r.id)])]
-                  : checked.filter((id) => !slice.some((r) => r.id === id))
+                event.target.checked
+                  ? [...new Set([...checked, ...rows.map((row) => row.id)])]
+                  : checked.filter((id) => !rows.some((row) => row.id === id))
               )
             }
           />
           Select page
         </label>
-        <span className="tabular-nums text-faint">{slice.length} responses</span>
+        <span className="tabular-nums text-faint">{rows.length} responses</span>
       </div>
       <div className="grid gap-3 sm:hidden">
-        {slice.map((response, index) => (
-        <article
-          key={response.id}
-          className="rounded-xl border border-line bg-surface p-4 shadow-xs"
-        >
-          <div className="flex items-start justify-between gap-2">
-            <Checkbox
-              aria-label={`Select response ${response.id}`}
-              checked={checked.includes(response.id)}
-              onChange={() => toggle(response.id)}
-            />
-            <RowMenu
-              label={`Actions for response ${response.id}`}
-              items={[
-                {
-                  label: "View response",
-                  icon: <Eye className="h-3.5 w-3.5" />,
-                  onSelect: () => setSelected(response),
-                },
-                {
-                  label: "Delete response",
-                  icon: <Trash2 className="h-3.5 w-3.5" />,
-                  onSelect: () => setDeleteIds([response.id]),
-                  destructive: true,
-                  separator: true,
-                },
-              ]}
-            />
-          </div>
-          <button
-            onClick={() => setSelected(response)}
-            className="mt-3 flex items-center gap-2 text-left"
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-subtle text-faint">
-              <User className="h-3.5 w-3.5" />
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-[12.5px] font-medium text-ink">
-                {response.respondentEmail ?? `Response #${(safePage - 1) * PAGE_SIZE + index + 1}`}
+        {rows.map((response, index) => (
+          <article key={response.id} className="rounded-xl border border-line bg-surface p-4 shadow-xs">
+            <div className="flex items-start justify-between gap-2">
+              <Checkbox
+                aria-label={`Select response ${response.id}`}
+                checked={checked.includes(response.id)}
+                onChange={() => toggle(response.id)}
+              />
+              <RowMenu
+                label={`Actions for response ${response.id}`}
+                items={[
+                  { label: "View response", icon: <Eye className="h-3.5 w-3.5" />, onSelect: () => setSelected(response) },
+                  {
+                    label: "Delete response",
+                    icon: <Trash2 className="h-3.5 w-3.5" />,
+                    onSelect: () => setDeleteIds([response.id]),
+                    destructive: true,
+                    separator: true,
+                  },
+                ]}
+              />
+            </div>
+            <button onClick={() => setSelected(response)} className="mt-3 flex items-center gap-2 text-left">
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-subtle text-faint">
+                <User className="h-3.5 w-3.5" />
               </span>
-              <span className="mt-0.5 block text-[10.5px] text-faint">
-                {formatDateTime(response.submittedAt, { timeZone, dateFormat })}
+              <span className="min-w-0">
+                <span className="block truncate text-[12.5px] font-medium text-ink">
+                  {response.respondentEmail ?? `Response #${(page - 1) * PAGE_SIZE + index + 1}`}
+                </span>
+                <span className="mt-0.5 block text-[10.5px] text-faint">
+                  {formatDateTime(response.submittedAt, { timeZone, dateFormat })}
+                </span>
               </span>
-            </span>
-          </button>
-          <button
-            onClick={() => setSelected(response)}
-            className="mt-3 line-clamp-2 w-full border-t border-line pt-3 text-left text-[11.5px] leading-5 text-muted"
-          >
-            {response.answers
-              .slice(0, 2)
-              .map((a) => displayAnswer(a.answerValue))
-              .join(" · ") || "No answers recorded"}
-          </button>
-        </article>
+            </button>
+            <button
+              onClick={() => setSelected(response)}
+              className="mt-3 line-clamp-2 w-full border-t border-line pt-3 text-left text-[11.5px] leading-5 text-muted"
+            >
+              {response.answers.slice(0, 2).map((answer) => displayAnswer(answer.answerValue)).join(" · ") ||
+                "No answers recorded"}
+            </button>
+          </article>
         ))}
       </div>
     </>
@@ -292,10 +298,15 @@ export function ResponsesManager({ form, initial, timeZone = "UTC", dateFormat =
       </div>
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard label="Total responses" value={rows.length} icon={<Inbox className="h-3.5 w-3.5" />} detail="All time" />
-        <StatCard label="Today" value={todayCount} icon={<CalendarDays className="h-3.5 w-3.5" />} detail="Since midnight" tone="brand" />
-        <StatCard label="Last 7 days" value={weekCount} icon={<MessageSquare className="h-3.5 w-3.5" />} detail="Rolling week" />
-        <StatCard label="Daily average" value={(rows.length / days).toFixed(1)} icon={<Clock className="h-3.5 w-3.5" />} detail={`Across ${days} day${days === 1 ? "" : "s"}`} />
+        <StatCard label="Total responses" value={stats.total} icon={<Inbox className="h-3.5 w-3.5" />} detail="All time" />
+        <StatCard label="Today" value={stats.today} icon={<CalendarDays className="h-3.5 w-3.5" />} detail="Since midnight" tone="brand" />
+        <StatCard label="Last 7 days" value={stats.week} icon={<MessageSquare className="h-3.5 w-3.5" />} detail="Rolling week" />
+        <StatCard
+          label="Daily average"
+          value={(stats.total / days).toFixed(1)}
+          icon={<Clock className="h-3.5 w-3.5" />}
+          detail={`Across ${days} day${days === 1 ? "" : "s"}`}
+        />
       </div>
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -311,8 +322,8 @@ export function ResponsesManager({ form, initial, timeZone = "UTC", dateFormat =
         <div className="w-full shrink-0 sm:w-[150px]">
           <Select
             value={range}
-            onChange={(e) => {
-              setRange(e.target.value);
+            onChange={(event) => {
+              setRange(event.target.value);
               setPage(1);
             }}
             className="w-full"
@@ -321,12 +332,16 @@ export function ResponsesManager({ form, initial, timeZone = "UTC", dateFormat =
             <option value="all">All time</option>
             <option value="7">Last 7 days</option>
             <option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option>
           </Select>
         </div>
         <div className="w-full shrink-0 sm:w-[150px]">
           <Select
             value={sort}
-            onChange={(e) => setSort(e.target.value)}
+            onChange={(event) => {
+              setSort(event.target.value);
+              setPage(1);
+            }}
             className="w-full"
             aria-label="Sort responses"
           >
@@ -334,24 +349,30 @@ export function ResponsesManager({ form, initial, timeZone = "UTC", dateFormat =
             <option value="oldest">Oldest first</option>
           </Select>
         </div>
+        {loading ? (
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-faint">
+            <Loader2 className="h-3 w-3 animate-spin" /> Updating
+          </span>
+        ) : null}
       </div>
 
-      {list.length === 0 ? (
+      {rows.length === 0 ? (
         <EmptyState
           icon={<Inbox className="h-5 w-5" />}
-          title={rows.length ? "No matching responses" : "No responses yet"}
+          title={total || search || range !== "all" ? "No matching responses" : "No responses yet"}
           description={
-            rows.length
+            total || search || range !== "all"
               ? "Try another search, range, or sort."
               : "Publish your form and share the public link to start collecting responses."
           }
           action={
-            rows.length ? (
+            total || search || range !== "all" ? (
               <Button
                 variant="outline"
                 onClick={() => {
                   setSearch("");
                   setRange("all");
+                  setPage(1);
                 }}
               >
                 Clear filters
@@ -361,9 +382,7 @@ export function ResponsesManager({ form, initial, timeZone = "UTC", dateFormat =
                 Open public form
               </ButtonLink>
             ) : (
-              <ButtonLink href={`/dashboard/forms/${form.id}/builder`}>
-                Go to builder
-              </ButtonLink>
+              <ButtonLink href={`/dashboard/forms/${form.id}/builder`}>Go to builder</ButtonLink>
             )
           }
         />
@@ -373,106 +392,81 @@ export function ResponsesManager({ form, initial, timeZone = "UTC", dateFormat =
           <div className="hidden sm:block">
             <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-xs">
               <Table minWidth="min-w-[720px]">
-            <thead>
-              <tr>
-                <Th className="w-10">
-                  <Checkbox
-                    aria-label="Select visible responses"
-                    checked={allSelected}
-                    onChange={(e) =>
-                      setChecked(
-                        e.target.checked
-                          ? [...new Set([...checked, ...slice.map((r) => r.id)])]
-                          : checked.filter((id) => !slice.some((r) => r.id === id))
-                      )
-                    }
-                  />
-                </Th>
-                <Th>Respondent</Th>
-                <Th>Submitted</Th>
-                <Th>Answer preview</Th>
-                <Th className="w-10" />
-              </tr>
-            </thead>
-            <tbody>
-              {slice.map((response, index) => (
-                <Tr key={response.id}>
-                  <Td>
-                    <Checkbox
-                      aria-label={`Select response ${response.id}`}
-                      checked={checked.includes(response.id)}
-                      onChange={() => toggle(response.id)}
-                    />
-                  </Td>
-                  <Td>
-                    <button
-                      onClick={() => setSelected(response)}
-                      className="flex max-w-[260px] items-center gap-2 text-left"
-                    >
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-subtle text-faint">
-                        <User className="h-3 w-3" />
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block truncate text-[12px] font-medium text-ink hover:text-brand-strong dark:hover:text-brand">
-                          {response.respondentEmail ?? `Response #${(safePage - 1) * PAGE_SIZE + index + 1}`}
-                        </span>
-                        <span className="mt-0.5 block text-[10px] text-faint sm:hidden">
-                          {formatDateTime(response.submittedAt, { timeZone, dateFormat })}
-                        </span>
-                      </span>
-                    </button>
-                  </Td>
-                  <Td className="whitespace-nowrap text-[11.5px] text-muted">
-                    {formatDateTime(response.submittedAt, { timeZone, dateFormat })}
-                  </Td>
-                  <Td className="max-w-[320px] truncate text-[11.5px] text-muted">
-                    {response.answers
-                      .slice(0, 2)
-                      .map((a) => displayAnswer(a.answerValue))
-                      .join(" · ") || "—"}
-                  </Td>
-                  <Td>
-                    <RowMenu
-                      label={`Actions for response ${response.id}`}
-                      items={[
-                        {
-                          label: "View response",
-                          icon: <Eye className="h-3.5 w-3.5" />,
-                          onSelect: () => setSelected(response),
-                        },
-                        {
-                          label: "Delete response",
-                          icon: <Trash2 className="h-3.5 w-3.5" />,
-                          onSelect: () => setDeleteIds([response.id]),
-                          destructive: true,
-                          separator: true,
-                        },
-                      ]}
-                    />
-                  </Td>
-                </Tr>
-              ))}
-            </tbody>
-          </Table>
+                <thead>
+                  <tr>
+                    <Th className="w-10">
+                      <Checkbox
+                        aria-label="Select visible responses"
+                        checked={allSelected}
+                        onChange={(event) =>
+                          setChecked(
+                            event.target.checked
+                              ? [...new Set([...checked, ...rows.map((row) => row.id)])]
+                              : checked.filter((id) => !rows.some((row) => row.id === id))
+                          )
+                        }
+                      />
+                    </Th>
+                    <Th>Respondent</Th>
+                    <Th>Submitted</Th>
+                    <Th>Answer preview</Th>
+                    <Th className="w-10" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((response, index) => (
+                    <Tr key={response.id}>
+                      <Td>
+                        <Checkbox
+                          aria-label={`Select response ${response.id}`}
+                          checked={checked.includes(response.id)}
+                          onChange={() => toggle(response.id)}
+                        />
+                      </Td>
+                      <Td>
+                        <button onClick={() => setSelected(response)} className="flex max-w-[260px] items-center gap-2 text-left">
+                          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-subtle text-faint">
+                            <User className="h-3 w-3" />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-[12px] font-medium text-ink hover:text-brand-strong dark:hover:text-brand">
+                              {response.respondentEmail ?? `Response #${(page - 1) * PAGE_SIZE + index + 1}`}
+                            </span>
+                          </span>
+                        </button>
+                      </Td>
+                      <Td className="whitespace-nowrap text-[11.5px] text-muted">
+                        {formatDateTime(response.submittedAt, { timeZone, dateFormat })}
+                      </Td>
+                      <Td className="max-w-[320px] truncate text-[11.5px] text-muted">
+                        {response.answers.slice(0, 2).map((answer) => displayAnswer(answer.answerValue)).join(" · ") || "—"}
+                      </Td>
+                      <Td>
+                        <RowMenu
+                          label={`Actions for response ${response.id}`}
+                          items={[
+                            { label: "View response", icon: <Eye className="h-3.5 w-3.5" />, onSelect: () => setSelected(response) },
+                            {
+                              label: "Delete response",
+                              icon: <Trash2 className="h-3.5 w-3.5" />,
+                              onSelect: () => setDeleteIds([response.id]),
+                              destructive: true,
+                              separator: true,
+                            },
+                          ]}
+                        />
+                      </Td>
+                    </Tr>
+                  ))}
+                </tbody>
+              </Table>
               <div className="border-t border-line px-3 py-2.5">
-                <Pagination
-                  page={safePage}
-                  pages={pages}
-                  total={list.length}
-                  pageSize={PAGE_SIZE}
-                  onPage={setPage}
-                />
+                <Pagination page={page} pages={pages} total={total} pageSize={PAGE_SIZE} onPage={setPage} />
               </div>
             </div>
           </div>
           <div className="sm:hidden">
-            <Pagination
-              page={safePage}
-              pages={pages}
-              total={list.length}
-              pageSize={PAGE_SIZE}
-              onPage={setPage}
-            />
+            <Pagination page={page} pages={pages} total={total} pageSize={PAGE_SIZE} onPage={setPage} />
           </div>
         </>
       )}
@@ -491,7 +485,9 @@ export function ResponsesManager({ form, initial, timeZone = "UTC", dateFormat =
         title="Response details"
         description={
           selected
-            ? `Submitted ${formatDateTime(selected.submittedAt, { timeZone, dateFormat })}${selected.respondentEmail ? ` · ${selected.respondentEmail}` : " · Anonymous"}`
+            ? `Submitted ${formatDateTime(selected.submittedAt, { timeZone, dateFormat })}${
+                selected.respondentEmail ? ` · ${selected.respondentEmail}` : " · Anonymous"
+              }`
             : undefined
         }
         size="lg"

@@ -26,7 +26,14 @@ export async function ownedForm(id: string) {
 }
 export function safeId(id: string) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id); }
 export function sameOrigin(req: Request) {
+  const fetchSite = req.headers.get("sec-fetch-site");
+  if (fetchSite && !["same-origin", "same-site", "none"].includes(fetchSite)) return false;
   const origin = req.headers.get("origin");
   if (!origin) return true;
-  try { const host = new URL(origin).host; return host === new URL(req.url).host || host === req.headers.get("x-forwarded-host") || host === req.headers.get("host"); } catch { return false; }
+  try {
+    const host = new URL(origin).host;
+    return host === new URL(req.url).host || host === req.headers.get("x-forwarded-host") || host === req.headers.get("host");
+  } catch {
+    return false;
+  }
 }

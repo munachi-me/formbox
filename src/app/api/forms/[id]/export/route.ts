@@ -1,4 +1,4 @@
-import { eq, asc } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db/client";
 import { responses, answers, questions } from "@/db/schema";
 import { ownedForm, fail, errorResponse, safeId } from "@/lib/api";
@@ -33,8 +33,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       .from(questions)
       .where(eq(questions.formId, id))
       .orderBy(asc(questions.position));
-    const as = await db.select().from(answers);
-    const formAnswers = as.filter((answer) => rs.some((response) => response.id === answer.responseId));
+    const formAnswers = rs.length
+      ? await db.select().from(answers).where(inArray(answers.responseId, rs.map((response) => response.id)))
+      : [];
     const columns = [
       ...qs.map((question) => ({ id: question.id, title: question.title })),
       ...formAnswers

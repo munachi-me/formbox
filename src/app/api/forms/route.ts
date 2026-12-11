@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { eq, desc, sql } from "drizzle-orm";
+import { count, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db/client";
 import { forms, questions, responses, managedTemplates, defaultFormSettings } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
@@ -24,8 +24,15 @@ export async function GET() {
   const user = await getCurrentUser(); if (!user) return fail("Unauthorized",401);
   try {
     const list = await db.select().from(forms).where(eq(forms.ownerId,user.id)).orderBy(desc(forms.updatedAt));
-    const counts = await db.select({formId:responses.formId}).from(responses);
-    return NextResponse.json({ forms: list.map(f => ({...f, responseCount: counts.filter(r => r.formId===f.id).length})) });
+    const counts = list.length
+      ? await db
+          .select({ formId: responses.formId, count: count() })
+          .from(responses)
+          .where(inArray(responses.formId, list.map((form) => form.id)))
+          .groupBy(responses.formId)
+      : [];
+    const countByForm = new Map(counts.map((row) => [row.formId, Number(row.count)]));
+    return NextResponse.json({ forms: list.map((form) => ({ ...form, responseCount: countByForm.get(form.id) ?? 0 })) });
   } catch(e) { return errorResponse(e); }
 }
 

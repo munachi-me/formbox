@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, ConfirmDialog, Label, Select } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 
-export function PlanAssignment({ memberId, current }: { memberId: string; current: string }) {
+export function PlanAssignment({ creatorId, current }: { creatorId: string; current: string }) {
   const [plan, setPlan] = useState(current);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -15,7 +15,7 @@ export function PlanAssignment({ memberId, current }: { memberId: string; curren
   async function save() {
     setBusy(true);
     try {
-      const r = await fetch(`/api/admin/members/${memberId}`, {
+      const r = await fetch(`/api/admin/creators/${creatorId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ planId: plan }),

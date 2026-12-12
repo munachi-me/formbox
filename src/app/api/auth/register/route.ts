@@ -39,7 +39,7 @@ export async function POST(req: Request) {
       .values({ name: data.name, email, passwordHash: await hashPassword(data.password) })
       .returning();
     await recordAuthAttempt("register", ipHash, emailHash, true);
-    await audit("member.registered", "member", user.id, "member", user.id, { ipHash });
+    await audit("creator.registered", "creator", user.id, "creator", user.id, { ipHash });
     await createSession(user.id, user.sessionVersion, req);
     return NextResponse.json(
       { user: { id: user.id, name: user.name, email: user.email } },

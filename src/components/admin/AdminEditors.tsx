@@ -14,13 +14,13 @@ import {
 import { useToast } from "@/components/Toast";
 import { ShieldAlert, Trash2 } from "lucide-react";
 
-export function MemberEditor({
-  member,
+export function CreatorEditor({
+  creator,
 }: {
-  member: { id: string; name: string; email: string; suspended: boolean };
+  creator: { id: string; name: string; email: string; suspended: boolean };
 }) {
-  const [name, setName] = useState(member.name);
-  const [email, setEmail] = useState(member.email);
+  const [name, setName] = useState(creator.name);
+  const [email, setEmail] = useState(creator.email);
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const { toast } = useToast();
@@ -29,15 +29,15 @@ export function MemberEditor({
   async function act(body: object, method = "PATCH") {
     setBusy(true);
     try {
-      const r = await fetch(`/api/admin/members/${member.id}`, {
+      const r = await fetch(`/api/admin/creators/${creator.id}`, {
         method,
         headers: { "Content-Type": "application/json" },
         ...(method === "PATCH" ? { body: JSON.stringify(body) } : {}),
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
-      toast("Member updated");
-      if (method === "DELETE") router.push("/admin/members");
+      toast("Creator updated");
+      if (method === "DELETE") router.push("/admin/creators");
       router.refresh();
     } catch (e) {
       toast(e instanceof Error ? e.message : "Action failed", "error");
@@ -50,11 +50,11 @@ export function MemberEditor({
   return (
     <Panel title="Account controls" description="Edits are audited.">
       <div className="space-y-4">
-        <Field label="Name" htmlFor="member-name">
-          <Input id="member-name" value={name} onChange={(e) => setName(e.target.value)} />
+        <Field label="Name" htmlFor="creator-name">
+          <Input id="creator-name" value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Email" htmlFor="member-email">
-          <Input id="member-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <Field label="Email" htmlFor="creator-email">
+          <Input id="creator-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </Field>
         <Button size="sm" onClick={() => act({ name, email })} loading={busy}>
           Save profile
@@ -65,10 +65,10 @@ export function MemberEditor({
             size="sm"
             variant="outline"
             className="w-full"
-            onClick={() => act({ suspended: !member.suspended })}
+            onClick={() => act({ suspended: !creator.suspended })}
           >
             <ShieldAlert className="h-3.5 w-3.5" />
-            {member.suspended ? "Reactivate account" : "Suspend account"}
+            {creator.suspended ? "Reactivate account" : "Suspend account"}
           </Button>
           <Button size="sm" variant="danger" className="w-full" onClick={() => setConfirm(true)}>
             <Trash2 className="h-3.5 w-3.5" /> Delete account
@@ -80,8 +80,8 @@ export function MemberEditor({
         open={confirm}
         onClose={() => setConfirm(false)}
         onConfirm={() => act({}, "DELETE")}
-        title="Delete this member?"
-        description={`All forms and responses owned by ${member.email} will be permanently deleted. This cannot be undone.`}
+        title="Delete this creator?"
+        description={`All forms and responses owned by ${creator.email} will be permanently deleted. This cannot be undone.`}
         confirmLabel="Delete account and data"
         destructive
         loading={busy}

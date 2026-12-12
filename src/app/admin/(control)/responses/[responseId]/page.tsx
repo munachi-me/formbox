@@ -9,12 +9,12 @@ import { ArrowLeft, ArrowUpRight, FileText } from "lucide-react";
 
 export default async function ResponseDetail({ params }: { params: Promise<{ responseId: string }> }) {
   const { responseId } = await params;
-  const { members, allForms, allResponses, allAnswers } = await adminData();
+  const { creators, allForms, allResponses, allAnswers } = await adminData();
   const response = allResponses.find((r) => r.id === responseId);
   if (!response) notFound();
 
   const form = allForms.find((f) => f.id === response.formId);
-  const owner = members.find((m) => m.id === form?.ownerId);
+  const owner = creators.find((m) => m.id === form?.ownerId);
   const answers = allAnswers.filter((a) => a.responseId === response.id);
 
   return (
@@ -95,10 +95,10 @@ export default async function ResponseDetail({ params }: { params: Promise<{ res
                   </Badge>
                 </div>
                 <Link
-                  href={`/admin/members/${owner.id}`}
+                  href={`/admin/creators/${owner.id}`}
                   className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-brand-strong hover:underline dark:text-brand"
                 >
-                  Open member <ArrowUpRight className="h-3 w-3" />
+                  Open creator <ArrowUpRight className="h-3 w-3" />
                 </Link>
               </div>
             ) : (

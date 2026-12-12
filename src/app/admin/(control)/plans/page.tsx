@@ -9,7 +9,7 @@ import { CreditCard, Users, Wallet } from "lucide-react";
 const ORDER = ["free", "pro", "business"];
 
 export default async function Plans() {
-  const [allPlans, { members }] = await Promise.all([
+  const [allPlans, { creators }] = await Promise.all([
     db.select().from(plans).orderBy(asc(plans.id)),
     adminData(),
   ]);
@@ -28,7 +28,7 @@ export default async function Plans() {
           <StatCard
             key={plan.id}
             label={`${plan.id} accounts`}
-            value={members.filter((m) => m.planId === plan.id).length}
+            value={creators.filter((m) => m.planId === plan.id).length}
             icon={<Users className="h-3.5 w-3.5" />}
             detail={`${plan.available ? "Publicly offered" : "Not publicly offered"}`}
             tone={plan.id === "business" ? "brand" : "default"}
@@ -52,8 +52,8 @@ export default async function Plans() {
                     </Badge>
                   </h2>
                   <p className="text-[10.5px] text-faint">
-                    {members.filter((m) => m.planId === plan.id).length} account
-                    {members.filter((m) => m.planId === plan.id).length === 1 ? "" : "s"} · updated{" "}
+                    {creators.filter((m) => m.planId === plan.id).length} account
+                    {creators.filter((m) => m.planId === plan.id).length === 1 ? "" : "s"} · updated{" "}
                     {plan.updatedAt.toLocaleDateString()}
                   </p>
                 </div>

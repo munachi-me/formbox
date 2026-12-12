@@ -39,7 +39,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
     if (integration.type === "email" && data.recipients) patch.config = { recipients: [...new Set(data.recipients.map((email) => email.toLowerCase()))] };
     const [updated] = await db.update(formIntegrations).set(patch).where(eq(formIntegrations.id, integrationId)).returning();
-    await audit("integration.updated", "member", form.ownerId, "form", id, { type: integration.type });
+    await audit("integration.updated", "creator", form.ownerId, "form", id, { type: integration.type });
     return NextResponse.json({ integration: { ...updated, secretCiphertext: undefined, secretConfigured: Boolean(updated.secretCiphertext) }, secret });
   } catch (error) {
     if (error instanceof Error && !("issues" in error)) return fail(error.message, 400);
@@ -56,7 +56,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     if (!form) return fail("Not found", 404);
     const deleted = await db.delete(formIntegrations).where(and(eq(formIntegrations.id, integrationId), eq(formIntegrations.formId, id))).returning();
     if (!deleted.length) return fail("Integration not found", 404);
-    await audit("integration.deleted", "member", form.ownerId, "form", id, { type: deleted[0].type });
+    await audit("integration.deleted", "creator", form.ownerId, "form", id, { type: deleted[0].type });
     return NextResponse.json({ ok: true });
   } catch (error) {
     return errorResponse(error);

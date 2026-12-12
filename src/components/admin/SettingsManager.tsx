@@ -47,7 +47,7 @@ export function SettingsManager({ initial }: { initial: Settings }) {
           <div className="pb-3">
             <Switch
               label="Allow registration"
-              description="When off, new member sign-ups are rejected."
+              description="When off, new creator sign-ups are rejected."
               checked={data.registration_open}
               onChange={(v) => update({ registration_open: v })}
             />

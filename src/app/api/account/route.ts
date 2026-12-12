@@ -18,7 +18,7 @@ export async function DELETE(req: Request) {
       return fail("Current password is incorrect", 400);
     }
     const covers = await db.select({ coverKey: forms.coverKey }).from(forms).where(eq(forms.ownerId, user.id));
-    await audit("member.deleted", "member", user.id, "member", user.id, { email: user.email });
+    await audit("creator.deleted", "creator", user.id, "creator", user.id, { email: user.email });
     await db.delete(users).where(eq(users.id, user.id));
     for (const cover of covers) {
       if (cover.coverKey) await removeCover(cover.coverKey).catch(() => {});

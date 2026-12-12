@@ -21,11 +21,11 @@ import { ArrowLeft, ArrowUpRight, ExternalLink, MessageSquare, UserRound } from 
 
 export default async function FormDetail({ params }: { params: Promise<{ formId: string }> }) {
   const { formId } = await params;
-  const { members, allForms, allResponses, allAnswers } = await adminData();
+  const { creators, allForms, allResponses, allAnswers } = await adminData();
   const form = allForms.find((f) => f.id === formId);
   if (!form) notFound();
 
-  const owner = members.find((m) => m.id === form.ownerId);
+  const owner = creators.find((m) => m.id === form.ownerId);
   const responses = allResponses.filter((r) => r.formId === form.id);
   const qs = await db
     .select()
@@ -185,10 +185,10 @@ export default async function FormDetail({ params }: { params: Promise<{ formId:
                     </Badge>
                   </div>
                   <Link
-                    href={`/admin/members/${owner.id}`}
+                    href={`/admin/creators/${owner.id}`}
                     className="mt-3 inline-flex items-center gap-1 text-[11px] font-medium text-brand-strong hover:underline dark:text-brand"
                   >
-                    Open member <ArrowUpRight className="h-3 w-3" />
+                    Open creator <ArrowUpRight className="h-3 w-3" />
                   </Link>
                 </div>
               </div>

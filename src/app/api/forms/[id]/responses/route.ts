@@ -43,7 +43,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       .delete(responses)
       .where(and(eq(responses.formId, id), inArray(responses.id, ids)))
       .returning();
-    await audit("responses.bulk_deleted", "member", form.ownerId, "form", id, { count: deleted.length });
+    await audit("responses.bulk_deleted", "creator", form.ownerId, "form", id, { count: deleted.length });
     return NextResponse.json({ ok: true, deleted: deleted.length });
   } catch (error) {
     return errorResponse(error);

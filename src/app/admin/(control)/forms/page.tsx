@@ -5,7 +5,7 @@ import { formatDate } from "@/lib/utils";
 import { Archive, FileEdit, Files, Globe2 } from "lucide-react";
 
 export default async function Forms() {
-  const { members, allForms, allResponses } = await adminData();
+  const { creators, allForms, allResponses } = await adminData();
   const count = (status: string) => allForms.filter((f) => f.status === status).length;
 
   return (
@@ -17,7 +17,7 @@ export default async function Forms() {
       />
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-        <StatCard label="Total forms" value={allForms.length} icon={<Files className="h-3.5 w-3.5" />} detail="Across all members" tone="brand" />
+        <StatCard label="Total forms" value={allForms.length} icon={<Files className="h-3.5 w-3.5" />} detail="Across all creators" tone="brand" />
         <StatCard label="Published" value={count("published")} icon={<Globe2 className="h-3.5 w-3.5" />} detail="Publicly reachable" />
         <StatCard label="Drafts" value={count("draft")} icon={<FileEdit className="h-3.5 w-3.5" />} detail="Not yet published" />
         <StatCard label="Archived" value={count("archived")} icon={<Archive className="h-3.5 w-3.5" />} detail="Removed from active work" />
@@ -31,7 +31,7 @@ export default async function Forms() {
           status: form.status,
           cells: [
             form.title,
-            members.find((m) => m.id === form.ownerId)?.email ?? "Deleted owner",
+            creators.find((m) => m.id === form.ownerId)?.email ?? "Deleted owner",
             form.status,
             String(allResponses.filter((r) => r.formId === form.id).length),
             formatDate(form.createdAt),

@@ -57,7 +57,7 @@ export default async function Settings() {
           <Panel title="Scope">
             <p className="text-[11.5px] leading-5 text-muted">
               These settings do not override plan entitlements. Per-account limits are managed under
-              Plans, and individual accounts are managed under Members.
+              Plans, and individual accounts are managed under Creators.
             </p>
           </Panel>
         </div>

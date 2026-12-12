@@ -102,7 +102,7 @@ export default async function TemplateDetailPage({ params }: { params: Promise<{
                   </div>
                   {template.useCount > 0 && (
                     <div className="flex items-center justify-between gap-3">
-                      <dt className="text-muted">Used by members</dt>
+                      <dt className="text-muted">Used by creators</dt>
                       <dd className="tabular-nums text-ink">{template.useCount}</dd>
                     </div>
                   )}

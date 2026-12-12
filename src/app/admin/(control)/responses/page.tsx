@@ -6,7 +6,7 @@ import { formatDateTime } from "@/lib/utils";
 import { CalendarDays, Inbox, MessageSquare, UserRound } from "lucide-react";
 
 export default async function Responses() {
-  const { members, allForms, allResponses, allAnswers } = await adminData();
+  const { creators, allForms, allResponses, allAnswers } = await adminData();
   const week = new Date();
   week.setDate(week.getDate() - 6);
   const formTitles = Array.from(new Set(allForms.map((f) => f.title)));
@@ -39,7 +39,7 @@ export default async function Responses() {
               response.respondentEmail ?? "Anonymous",
               formatDateTime(response.submittedAt),
               String(allAnswers.filter((a) => a.responseId === response.id).length),
-              members.find((m) => m.id === form?.ownerId)?.email ?? "—",
+              creators.find((m) => m.id === form?.ownerId)?.email ?? "—",
             ],
           };
         })}

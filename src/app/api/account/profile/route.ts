@@ -18,7 +18,7 @@ export async function PATCH(req: Request) {
       .set({ name: data.name, updatedAt: new Date() })
       .where(eq(users.id, user.id))
       .returning();
-    await audit("member.profile_updated", "member", user.id, "member", user.id);
+    await audit("creator.profile_updated", "creator", user.id, "creator", user.id);
     return NextResponse.json(
       { user: { id: updated.id, name: updated.name, email: updated.email } },
       { headers: { "Cache-Control": "private, no-store" } }

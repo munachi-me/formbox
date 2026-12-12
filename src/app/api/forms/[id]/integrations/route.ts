@@ -54,7 +54,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       name: data.name,
       config: data.type === "webhook" ? { url: data.url } : { recipients: [...new Set(data.recipients.map((email) => email.toLowerCase()))] },
     });
-    await audit("integration.created", "member", form.ownerId, "form", id, { type: data.type });
+    await audit("integration.created", "creator", form.ownerId, "form", id, { type: data.type });
     return NextResponse.json({
       integration: { ...created.integration, secretCiphertext: undefined, secretConfigured: Boolean(created.secret) },
       secret: created.secret,

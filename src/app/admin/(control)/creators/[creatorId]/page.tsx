@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { adminData } from "@/lib/admin-data";
 import { usageFor } from "@/lib/usage";
-import { MemberEditor } from "@/components/admin/AdminEditors";
+import { CreatorEditor } from "@/components/admin/AdminEditors";
 import { PlanAssignment } from "@/components/admin/PlanAssignment";
 import { AdminTable } from "@/components/admin/AdminTable";
 import {
@@ -34,42 +34,42 @@ const USAGE_FIELDS = [
   { key: "storageBytes", label: "Cover storage" },
 ] as const;
 
-export default async function MemberDetail({
+export default async function CreatorDetail({
   params,
   searchParams,
 }: {
-  params: Promise<{ memberId: string }>;
+  params: Promise<{ creatorId: string }>;
   searchParams: Promise<{ tab?: string }>;
 }) {
-  const { memberId } = await params;
+  const { creatorId } = await params;
   const { tab = "overview" } = await searchParams;
-  const { members, allForms, allResponses, allAnswers, events } = await adminData();
-  const member = members.find((m) => m.id === memberId);
-  if (!member) notFound();
+  const { creators, allForms, allResponses, allAnswers, events } = await adminData();
+  const creator = creators.find((m) => m.id === creatorId);
+  if (!creator) notFound();
 
-  const forms = allForms.filter((f) => f.ownerId === member.id);
+  const forms = allForms.filter((f) => f.ownerId === creator.id);
   const ids = new Set(forms.map((f) => f.id));
   const responses = allResponses.filter((r) => ids.has(r.formId));
-  const activity = events.filter((e) => e.actorId === member.id).slice(0, 12);
-  const { usage, limits } = await usageFor(member.id);
+  const activity = events.filter((e) => e.actorId === creator.id).slice(0, 12);
+  const { usage, limits } = await usageFor(creator.id);
 
   return (
     <div className="space-y-5">
       <Link
-        href="/admin/members"
+        href="/admin/creators"
         className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted transition-colors hover:text-ink"
       >
-        <ArrowLeft className="h-3.5 w-3.5" /> All members
+        <ArrowLeft className="h-3.5 w-3.5" /> All creators
       </Link>
 
       <PageHeader
-        eyebrow="Platform / Members"
-        title={member.name}
-        description={member.email}
+        eyebrow="Platform / Creators"
+        title={creator.name}
+        description={creator.email}
         actions={
           <>
-            <StatusBadge status={member.suspendedAt ? "suspended" : "active"} />
-            <Badge tone="brand" className="capitalize">{member.planId} plan</Badge>
+            <StatusBadge status={creator.suspendedAt ? "suspended" : "active"} />
+            <Badge tone="brand" className="capitalize">{creator.planId} plan</Badge>
           </>
         }
       />
@@ -78,7 +78,7 @@ export default async function MemberDetail({
         {TABS.map((item) => (
           <Link
             key={item.id}
-            href={`/admin/members/${member.id}?tab=${item.id}`}
+            href={`/admin/creators/${creator.id}?tab=${item.id}`}
             className={
               tab === item.id
                 ? "border-b-2 border-brand px-3 py-2 text-[12px] font-semibold text-brand-strong dark:text-brand"
@@ -131,7 +131,7 @@ export default async function MemberDetail({
               description={`${forms.length} form${forms.length === 1 ? "" : "s"} owned`}
               flush
               actions={
-                <Link href={`/admin/members/${member.id}?tab=forms`} className="text-[11.5px] font-medium text-brand-strong hover:underline dark:text-brand">
+                <Link href={`/admin/creators/${creator.id}?tab=forms`} className="text-[11.5px] font-medium text-brand-strong hover:underline dark:text-brand">
                   View all
                 </Link>
               }
@@ -201,32 +201,32 @@ export default async function MemberDetail({
             <Panel title="Account details">
               <dl className="space-y-3 text-[12px]">
                 <div className="flex items-center justify-between gap-3">
-                  <dt className="text-muted">Member ID</dt>
-                  <dd className="font-mono text-[10.5px] text-ink">{member.id.slice(0, 12)}…</dd>
+                  <dt className="text-muted">Creator ID</dt>
+                  <dd className="font-mono text-[10.5px] text-ink">{creator.id.slice(0, 12)}…</dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-muted">Joined</dt>
-                  <dd className="text-ink">{formatDate(member.createdAt)}</dd>
+                  <dd className="text-ink">{formatDate(creator.createdAt)}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <dt className="flex items-center gap-1.5 text-muted"><Mail className="h-3 w-3" /> Email</dt>
-                  <dd className="max-w-[190px] truncate text-ink">{member.email}</dd>
+                  <dd className="max-w-[190px] truncate text-ink">{creator.email}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <dt className="flex items-center gap-1.5 text-muted"><CreditCard className="h-3 w-3" /> Plan</dt>
-                  <dd className="capitalize text-ink">{member.planId}</dd>
+                  <dd className="capitalize text-ink">{creator.planId}</dd>
                 </div>
                 <div className="flex items-center justify-between gap-3">
                   <dt className="flex items-center gap-1.5 text-muted"><Activity className="h-3 w-3" /> State</dt>
-                  <dd className="text-ink">{member.suspendedAt ? "Suspended" : "Active"}</dd>
+                  <dd className="text-ink">{creator.suspendedAt ? "Suspended" : "Active"}</dd>
                 </div>
               </dl>
             </Panel>
-            <Panel title="Plan assignment" description="Change the member's entitlements">
-              <PlanAssignment memberId={member.id} current={member.planId} />
+            <Panel title="Plan assignment" description="Change the creator's entitlements">
+              <PlanAssignment creatorId={creator.id} current={creator.planId} />
             </Panel>
-            <MemberEditor
-              member={{ id: member.id, name: member.name, email: member.email, suspended: !!member.suspendedAt }}
+            <CreatorEditor
+              creator={{ id: creator.id, name: creator.name, email: creator.email, suspended: !!creator.suspendedAt }}
             />
           </div>
         </div>
@@ -270,7 +270,7 @@ export default async function MemberDetail({
       )}
 
       {tab === "activity" && (
-        <Panel title="Activity" description="Events recorded for this member" flush>
+        <Panel title="Activity" description="Events recorded for this creator" flush>
           {activity.length ? (
             <ul className="divide-y divide-line">
               {activity.map((event) => (
@@ -296,4 +296,4 @@ export default async function MemberDetail({
   );
 }
 
-export const metadata = { title: "Member detail" };
+export const metadata = { title: "Creator detail" };

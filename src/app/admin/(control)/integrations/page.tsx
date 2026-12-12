@@ -53,7 +53,7 @@ export default async function Integrations() {
       name: "Session authentication",
       icon: Fingerprint,
       configured: flags.authentication,
-      description: "Signs member session cookies and invalidates them on password or access changes.",
+      description: "Signs creator session cookies and invalidates them on password or access changes.",
       env: ["AUTH_SECRET"],
       note: flags.authentication ? "Signing key present" : "Development fallback key",
     },

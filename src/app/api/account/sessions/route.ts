@@ -33,7 +33,7 @@ export async function DELETE(req: Request) {
     const data = sessionRevokeSchema.parse(await req.json());
     if (data.all) {
       const count = await revokeOtherUserSessions(access.user.id, access.sessionId);
-      await audit("member.sessions_revoked", "member", access.user.id, "session", null, { count });
+      await audit("creator.sessions_revoked", "creator", access.user.id, "session", null, { count });
       await notifySecurity(access.user.id, "Other sessions signed out", `${count} other session${count === 1 ? "" : "s"} were signed out.`);
       return NextResponse.json({ ok: true, count });
     }
@@ -42,7 +42,7 @@ export async function DELETE(req: Request) {
     }
     const revoked = await revokeUserSession(access.user.id, data.sessionId!);
     if (!revoked) return fail("Session not found", 404);
-    await audit("member.session_revoked", "member", access.user.id, "session", data.sessionId!);
+    await audit("creator.session_revoked", "creator", access.user.id, "session", data.sessionId!);
     await notifySecurity(access.user.id, "Session signed out", "A signed-in session was revoked from your account.");
     return NextResponse.json({ ok: true });
   } catch (error) {

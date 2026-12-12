@@ -33,7 +33,7 @@ const NAV = [
   {
     group: "People",
     items: [
-      { href: "/admin/members", label: "Members", icon: Users },
+      { href: "/admin/creators", label: "Creators", icon: Users },
       { href: "/admin/messages", label: "Messages", icon: Inbox },
     ],
   },
@@ -74,8 +74,8 @@ export function AdminShell({
 
   const current =
     NAV.flatMap((group) => group.items).find((item) => isActive(path, item.href))?.label ??
-    (path.includes("/members/")
-      ? "Member"
+    (path.includes("/creators/")
+      ? "Creator"
       : path.includes("/forms/")
         ? "Form"
         : path.includes("/responses/")

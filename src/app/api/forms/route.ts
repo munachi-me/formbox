@@ -88,7 +88,7 @@ export async function POST(req: Request) {
         .set({useCount:sql`${managedTemplates.useCount} + 1`})
         .where(eq(managedTemplates.id,managedTemplateId));
     }
-    await audit("form.created","member",user.id,"form",form.id,{
+    await audit("form.created","creator",user.id,"form",form.id,{
       title:form.title,
       ...(template ? {template:template.slug} : {}),
     });

@@ -68,7 +68,7 @@ export async function PATCH(req:Request, ctx:{params:Promise<{id:string}>}) {
         return {ok:true};
       });if("error" in result)return fail(result.error!,403);
     }
-    if(body.status && body.status!==form.status)await audit(`form.${body.status}`,"member",form.ownerId,"form",id);
+    if(body.status && body.status!==form.status)await audit(`form.${body.status}`,"creator",form.ownerId,"form",id);
     const [updated]=await db.select().from(forms).where(eq(forms.id,id));
     const [qs, pages]=await Promise.all([
       db.select().from(questions).where(eq(questions.formId,id)).orderBy(asc(questions.position)),
@@ -81,7 +81,7 @@ export async function DELETE(req:Request, ctx:{params:Promise<{id:string}>}) {
   if(!sameOrigin(req)) return fail("Invalid origin",403);
   const id=await getId(ctx); if(!safeId(id)) return fail("Not found",404);
   try { const form=await ownedForm(id); if(!form) return fail("Not found",404);
-    await audit("form.deleted","member",form.ownerId,"form",id,{title:form.title}); await db.delete(forms).where(eq(forms.id,id)); if(form.coverKey) await removeCover(form.coverKey).catch(()=>{}); return NextResponse.json({ok:true});
+    await audit("form.deleted","creator",form.ownerId,"form",id,{title:form.title}); await db.delete(forms).where(eq(forms.id,id)); if(form.coverKey) await removeCover(form.coverKey).catch(()=>{}); return NextResponse.json({ok:true});
   } catch(e){ return errorResponse(e); }
 }
 

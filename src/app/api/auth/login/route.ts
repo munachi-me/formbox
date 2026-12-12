@@ -33,7 +33,7 @@ export async function POST(req: Request) {
     const valid = Boolean(user && !user.suspendedAt && (await verifyPassword(data.password, user.passwordHash)));
     if (!valid || !user) {
       await recordAuthAttempt("login", ipHash, emailHash, false);
-      await audit("member.login_failed", "member", user?.id ?? null, "session", null, { ipHash });
+      await audit("creator.login_failed", "creator", user?.id ?? null, "session", null, { ipHash });
       return NextResponse.json(
         { error: "Invalid email or password" },
         { status: 401, headers: { "Cache-Control": "no-store" } }
@@ -42,7 +42,7 @@ export async function POST(req: Request) {
 
     await recordAuthAttempt("login", ipHash, emailHash, true);
     await createSession(user.id, user.sessionVersion, req);
-    await audit("member.login", "member", user.id, "session", null);
+    await audit("creator.login", "creator", user.id, "session", null);
     return NextResponse.json(
       { user: { id: user.id, name: user.name, email: user.email } },
       { headers: { "Cache-Control": "no-store" } }

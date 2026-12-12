@@ -6,7 +6,7 @@ import { formatDate } from "@/lib/utils";
 import { HardDrive, Image as ImageIcon, Server, ShieldCheck } from "lucide-react";
 
 export default async function Storage() {
-  const { members, allForms } = await adminData();
+  const { creators, allForms } = await adminData();
   const env = getEnv();
   const withCovers = allForms.filter((f) => f.coverKey);
   const bytes = withCovers.reduce((n, f) => n + (f.coverSize ?? 0), 0);
@@ -37,7 +37,7 @@ export default async function Storage() {
         files={withCovers.map((form) => ({
           id: form.id,
           title: form.title,
-          owner: members.find((m) => m.id === form.ownerId)?.email ?? "Deleted owner",
+          owner: creators.find((m) => m.id === form.ownerId)?.email ?? "Deleted owner",
           size: form.coverSize ?? 0,
           mime: form.coverMime ?? "image/*",
           createdAt: formatDate(form.updatedAt),

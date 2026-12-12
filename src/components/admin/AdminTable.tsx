@@ -87,7 +87,7 @@ export function AdminTable({
   exportUrl?: string;
   filters?: { label: string; values: string[] };
   bulkActions?: TableAction[];
-  actionKind?: "members" | "forms" | "responses";
+  actionKind?: "creators" | "forms" | "responses";
   selectable?: boolean;
 }) {
   const [query, setQuery] = useState("");
@@ -121,20 +121,20 @@ export function AdminTable({
   const selectedRows = rows.filter((row) => selected.includes(row.id));
 
   function rowActions(row: TableRow): TableAction[] {
-    if (actionKind === "members") {
+    if (actionKind === "creators") {
       const suspended = row.status === "suspended";
       return [
         {
           label: suspended ? "Reactivate" : "Suspend",
           method: "PATCH",
-          path: `/api/admin/members/${row.id}`,
+          path: `/api/admin/creators/${row.id}`,
           body: { suspended: !suspended },
           destructive: !suspended,
         },
         {
-          label: "Delete member",
+          label: "Delete creator",
           method: "DELETE",
-          path: `/api/admin/members/${row.id}`,
+          path: `/api/admin/creators/${row.id}`,
           destructive: true,
         },
       ];
@@ -187,7 +187,7 @@ export function AdminTable({
 
   function bulkActionsFor(items: TableRow[]): TableAction[] {
     if (bulkActions?.length) return bulkActions;
-    if (actionKind === "members") {
+    if (actionKind === "creators") {
       const anyActive = items.some((row) => row.status !== "suspended");
       const anySuspended = items.some((row) => row.status === "suspended");
       return [
@@ -196,7 +196,7 @@ export function AdminTable({
               {
                 label: "Suspend",
                 method: "PATCH" as const,
-                path: "/api/admin/members/:id",
+                path: "/api/admin/creators/:id",
                 body: { suspended: true },
                 destructive: true,
               },
@@ -207,15 +207,15 @@ export function AdminTable({
               {
                 label: "Reactivate",
                 method: "PATCH" as const,
-                path: "/api/admin/members/:id",
+                path: "/api/admin/creators/:id",
                 body: { suspended: false },
               },
             ]
           : []),
         {
-          label: "Delete members",
+          label: "Delete creators",
           method: "DELETE" as const,
-          path: "/api/admin/members/:id",
+          path: "/api/admin/creators/:id",
           destructive: true,
         },
       ];
@@ -387,7 +387,7 @@ export function AdminTable({
     await performBulk({
       label: `Change plan to ${planId}`,
       method: "PATCH",
-      path: "/api/admin/members/:id",
+      path: "/api/admin/creators/:id",
       body: { planId },
     });
     setPlanOpen(false);
@@ -429,7 +429,7 @@ export function AdminTable({
         onSelect: () => void perform(row, action),
       });
     }
-    if (actionKind === "members") {
+    if (actionKind === "creators") {
       paneActions.push({
         key: "plan",
         label: "Change plan",
@@ -464,7 +464,7 @@ export function AdminTable({
         onSelect: () => runBulk(action),
       });
     }
-    if (actionKind === "members") {
+    if (actionKind === "creators") {
       paneActions.push({
         key: "plan",
         label: "Change plan",
@@ -681,7 +681,7 @@ export function AdminTable({
         open={planOpen}
         onClose={() => setPlanOpen(false)}
         title="Change plan"
-        description={`Assign a plan to ${selected.length} selected member${selected.length === 1 ? "" : "s"}.`}
+        description={`Assign a plan to ${selected.length} selected creator${selected.length === 1 ? "" : "s"}.`}
         size="sm"
         footer={
           <>

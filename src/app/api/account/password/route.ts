@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       return row;
     });
     await createSession(updated.id, updated.sessionVersion, req);
-    await audit("member.password_changed", "member", user.id, "member", user.id);
+    await audit("creator.password_changed", "creator", user.id, "creator", user.id);
     await notifySecurity(user.id, "Password changed", "Your FormBox password was changed. If this was not you, contact support immediately.");
     return NextResponse.json({ ok: true }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {

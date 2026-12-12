@@ -34,7 +34,7 @@ export async function PATCH(req: Request) {
         set: { ...next, updatedAt: new Date() },
       })
       .returning();
-    await audit("member.preferences_updated", "member", user.id, "member", user.id, {
+    await audit("creator.preferences_updated", "creator", user.id, "creator", user.id, {
       fields: Object.keys(patch).join(","),
     });
     return NextResponse.json(

@@ -509,7 +509,7 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
           <Field
             label="Form settings (JSON)"
             htmlFor="tpl-settings"
-            hint="Optional. Merged with the default form settings when a member uses this template."
+            hint="Optional. Merged with the default form settings when a creator uses this template."
           >
             <Textarea
               id="tpl-settings"
@@ -526,7 +526,7 @@ export function TemplateManager({ initial }: { initial: Template[] }) {
         open={!!preview}
         onClose={() => setPreview(null)}
         title={preview?.title ?? "Template preview"}
-        description="A preview of the actual form members will receive."
+        description="A preview of the actual form respondents will receive."
         size="xl"
         footer={
           <>

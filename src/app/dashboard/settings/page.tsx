@@ -73,7 +73,7 @@ export default async function SettingsPage() {
               <Badge tone={account.plan === "free" ? "neutral" : "brand"}>{planLabel}</Badge>
             </div>
             <p className="mt-0.5 truncate text-[12px] text-muted">{user.email}</p>
-            <p className="mt-1 text-[10.5px] text-faint">Member since {formatDate(user.createdAt, { timeZone: preferences.timezone, dateFormat: preferences.dateFormat })}</p>
+            <p className="mt-1 text-[10.5px] text-faint">Joined {formatDate(user.createdAt, { timeZone: preferences.timezone, dateFormat: preferences.dateFormat })}</p>
           </div>
           <ButtonLink href="/dashboard/settings/profile" size="sm" variant="secondary">Edit profile <ArrowUpRight className="h-3.5 w-3.5" /></ButtonLink>
         </div>

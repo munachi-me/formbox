@@ -31,16 +31,16 @@ import {
 } from "lucide-react";
 
 export default async function AdminOverview() {
-  const { members, allForms, allResponses, events } = await adminData();
+  const { creators, allForms, allResponses, events } = await adminData();
   const [[messageTotal], [messageNew], usage] = await Promise.all([
     db.select({ n: count() }).from(contactMessages),
     db.select({ n: count() }).from(contactMessages).where(eq(contactMessages.status, "new")),
-    Promise.all(members.map((member) => usageFor(member.id))),
+    Promise.all(creators.map((creator) => usageFor(creator.id))),
   ]);
 
-  const byPlan = (id: string) => members.filter((m) => m.planId === id).length;
-  const active = members.filter((m) => !m.suspendedAt).length;
-  const suspended = members.length - active;
+  const byPlan = (id: string) => creators.filter((m) => m.planId === id).length;
+  const active = creators.filter((m) => !m.suspendedAt).length;
+  const suspended = creators.length - active;
   const near = usage.filter((entry) =>
     Object.keys(entry.usage).some((key) => {
       const value = entry.usage[key as keyof typeof entry.usage];
@@ -78,7 +78,7 @@ export default async function AdminOverview() {
     .map((form) => ({
       form,
       count: allResponses.filter((r) => r.formId === form.id).length,
-      owner: members.find((m) => m.id === form.ownerId),
+      owner: creators.find((m) => m.id === form.ownerId),
     }))
     .sort((a, b) => b.count - a.count)
     .slice(0, 5);
@@ -90,8 +90,8 @@ export default async function AdminOverview() {
   ];
   const maxPlan = Math.max(1, ...plans.map((p) => p.count));
 
-  const attention = members
-    .map((member, i) => ({ member, usage: usage[i] }))
+  const attention = creators
+    .map((creator, i) => ({ creator, usage: usage[i] }))
     .filter(({ usage: u }) =>
       Object.keys(u.usage).some((key) => {
         const value = u.usage[key as keyof typeof u.usage];
@@ -119,8 +119,8 @@ export default async function AdminOverview() {
 
       <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
         <StatCard
-          label="Members"
-          value={members.length}
+          label="Creators"
+          value={creators.length}
           icon={<Users className="h-3.5 w-3.5" />}
           detail={`${active} active · ${suspended} suspended`}
           tone="brand"
@@ -287,7 +287,7 @@ export default async function AdminOverview() {
           <Table minWidth="min-w-[620px]">
             <thead>
               <tr>
-                <Th>Member</Th>
+                <Th>Creator</Th>
                 <Th>Plan</Th>
                 <Th>Usage</Th>
                 <Th>Status</Th>
@@ -295,21 +295,21 @@ export default async function AdminOverview() {
               </tr>
             </thead>
             <tbody>
-              {attention.map(({ member, usage: u }) => {
+              {attention.map(({ creator, usage: u }) => {
                 const hit = Object.keys(u.usage).find((key) => {
                   const value = u.usage[key as keyof typeof u.usage];
                   const limit = u.limits[key as keyof typeof u.limits];
                   return limit > 0 && value >= limit;
                 });
                 return (
-                  <Tr key={member.id}>
+                  <Tr key={creator.id}>
                     <Td>
-                      <Link href={`/admin/members/${member.id}`} className="block max-w-[220px] truncate font-medium text-ink hover:text-brand-strong dark:hover:text-brand">
-                        {member.name}
+                      <Link href={`/admin/creators/${creator.id}`} className="block max-w-[220px] truncate font-medium text-ink hover:text-brand-strong dark:hover:text-brand">
+                        {creator.name}
                       </Link>
-                      <span className="text-[10px] text-faint">{member.email}</span>
+                      <span className="text-[10px] text-faint">{creator.email}</span>
                     </Td>
-                    <Td><Badge tone="brand" className="capitalize">{member.planId}</Badge></Td>
+                    <Td><Badge tone="brand" className="capitalize">{creator.planId}</Badge></Td>
                     <Td className="text-[11.5px] text-muted">
                       {hit ? `${hit} at limit` : "Approaching a limit"}
                     </Td>
@@ -319,7 +319,7 @@ export default async function AdminOverview() {
                       </Badge>
                     </Td>
                     <Td>
-                      <Link href={`/admin/members/${member.id}`} className="text-faint hover:text-ink">
+                      <Link href={`/admin/creators/${creator.id}`} className="text-faint hover:text-ink">
                         <ArrowUpRight className="h-3.5 w-3.5" />
                       </Link>
                     </Td>
